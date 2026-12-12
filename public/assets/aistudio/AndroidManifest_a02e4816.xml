@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PARTIAL PLACEHOLDER MANIFEST.
+
+  The app's real AndroidManifest.xml exists only as compiled binary AXML
+  (Base\AndroidManifest_v6051.xml / Base\AndroidManifest_clean.xml) and was not
+  decoded or copied into this source export. Only the facts below are known.
+
+  Do not treat this file as buildable. The authoritative manifest lives inside
+  the base APK and is patched by fast_repack.ps1 during the real build.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.shwet.media.stvplus"
+    android:versionCode="6051"
+    android:versionName="6.0.51">
+
+    <uses-sdk
+        android:minSdkVersion="21"
+        android:targetSdkVersion="34" />
+
+    <!-- Permissions, activities, services and providers are defined in the real
+         (binary) manifest and are intentionally omitted from this placeholder. -->
+
+</manifest>

@@ -1,0 +1,6 @@
+{
+  "name": "S.TV+ Universal Mobile & Tablet",
+  "description": "Interactive Mobile & Tablet preview of S.TV+ v6.0.51 featuring the 3D CoverFlow Home Wheel, live Crystal Glass widgets, IPTV, Jio TV, S.OTT+, S.Music+, YT TV, Offline Players, Radio & Music, S.TV, S.Cinema+, and 8D Glass Settings.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

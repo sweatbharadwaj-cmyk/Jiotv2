@@ -1,0 +1,957 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Pause, Play, SkipBack, SkipForward } from 'lucide-react';
+import {
+  AppMode,
+  GLASS_THEMES,
+  GlassThemeSpec,
+  HOME_TILES,
+  PILL_ACCENTS,
+  RADIO_STATIONS,
+  RadioStation,
+  YOUTUBE_VIDEOS,
+  YouTubeVideoItem,
+} from './data/stvCatalog';
+import { TopWidgetsBar, WidgetPrefs } from './components/TopWidgetsBar';
+import { HomeWheel3D } from './components/HomeWheel3D';
+import { LiveTvModeView } from './components/LiveTvModeView';
+import { HubModesView } from './components/HubModesView';
+import { CrystalSettingsDrawer, ExtendedSettings } from './components/CrystalSettingsDrawer';
+import { VoiceSearchOverlay } from './components/VoiceSearchOverlay';
+import { CustomYouTubePlayer, PlayerDisplayMode } from './components/CustomYouTubePlayer';
+import YtProApp from './ytpro/YtProApp';
+import { setBackgroundKeepAlive, syncLockScreenMediaSession } from './utils/mediaSession';
+import { sharedFastAudioEngine } from './utils/fastAudioEngine';
+import { clampVolumePercent, pickNextHealthyStation } from './utils/radioCatalogLogic';
+import { fetchLiveGithubIptvChannels, parseGithubM3u } from './services/githubIptvRadio';
+import {
+  GoogleAccountProfile,
+  initGoogleAuth,
+  signInWithGoogleYouTube,
+  signOutGoogleYouTube,
+} from './services/googleYouTubeAuth';
+
+const STORAGE_KEY = 'stv_plus_crystal_prefs_v4';
+
+interface SavedPrefs {
+  themeId: string;
+  pillAccentIdx: number;
+  widgets: WidgetPrefs;
+  decoder: string;
+  aspectRatio: string;
+  parentalLocked: boolean;
+  extended: ExtendedSettings;
+}
+
+const DEFAULT_EXTENDED: ExtendedSettings = {
+  sponsorBlock: true,
+  ytQuality: '4K HDR Auto',
+  ytAutoPip: true,
+  jioLang: 'Hindi & All India',
+  jioEpgAuto: true,
+  includeGithubMusicTv: true,
+  audioEq: 'Crystal Bass',
+  fastAudioZap: true,
+  sleepTimerMin: 0,
+  swipeBackEnabled: true,
+  weatherMode: 0,
+  offlineGestures: true,
+  subtitleSize: 'Medium',
+  parentalPin: '1234',
+  githubM3uAutoSync: true,
+};
+
+const DEFAULT_PREFS: SavedPrefs = {
+  themeId: GLASS_THEMES[0].id,
+  pillAccentIdx: 0,
+  widgets: {
+    showTopBar: true,
+    showFest: true,
+    showSports: true,
+    showClockWeather: true,
+    showStats: true,
+    showMusicMini: true,
+  },
+  decoder: 'HLS.js HW+ / ImPlayer',
+  aspectRatio: 'Fit',
+  parentalLocked: true,
+  extended: DEFAULT_EXTENDED,
+};
+
+function loadPrefs(): SavedPrefs {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('stv_plus_crystal_prefs_v3');
+    if (!raw) return DEFAULT_PREFS;
+    const parsed = JSON.parse(raw);
+    return {
+      ...DEFAULT_PREFS,
+      ...parsed,
+      widgets: { ...DEFAULT_PREFS.widgets, ...(parsed.widgets || {}) },
+      extended: { ...DEFAULT_EXTENDED, ...(parsed.extended || {}) },
+    };
+  } catch {
+    return DEFAULT_PREFS;
+  }
+}
+
+const TILE_AMBIENT_WASH: Record<AppMode, [string, string, string]> = {
+  HOME: ['#0d6e7a', '#074652', '#04252e'],
+  IPTV: ['#b58a24', '#7d5b14', '#473208'],
+  JIOTV: ['#1e56db', '#123899', '#091c54'],
+  SOTT: ['#d46117', '#993d0b', '#571e04'],
+  SMUSIC: ['#0e9956', '#086338', '#03331c'],
+  YTTV: ['#b81d3d', '#7a1027', '#3d0612'],
+  OFFMUSIC: ['#0b89c4', '#065f8a', '#033752'],
+  OFFVIDEO: ['#7e22ce', '#511387', '#260645'],
+  RADIO: ['#c91e74', '#8f1352', '#52082e'],
+  STV: ['#0c8291', '#0a6152', '#043033'],
+  CINEMA: ['#9d174d', '#7a123c', '#540c29'],
+};
+
+/** Brand-New Luxury 3D Crystal Command Matrix Emblem for Menu & Settings */
+const LuxuryMenuCommandIcon: React.FC<{ size?: number }> = ({ size = 21 }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 48 48"
+    className="drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)] shrink-0"
+  >
+    <defs>
+      <linearGradient id="menuJewelA" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stopColor="#FFFFFF" />
+        <stop offset="55%" stopColor="#A5F3FC" />
+        <stop offset="100%" stopColor="#38BDF8" />
+      </linearGradient>
+      <linearGradient id="menuJewelB" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stopColor="#FEF08A" />
+        <stop offset="55%" stopColor="#F472B6" />
+        <stop offset="100%" stopColor="#A855F7" />
+      </linearGradient>
+      <linearGradient id="menuJewelC" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stopColor="#DCFCE7" />
+        <stop offset="55%" stopColor="#4ADE80" />
+        <stop offset="100%" stopColor="#059669" />
+      </linearGradient>
+    </defs>
+    {/* 4 Sculpted Faceted Crystal Tiles */}
+    <rect x="7" y="7" width="14" height="14" rx="4.5" fill="url(#menuJewelA)" stroke="#FFFFFF" strokeWidth="1.2" />
+    <rect x="27" y="7" width="14" height="14" rx="7" fill="url(#menuJewelB)" stroke="#FFFFFF" strokeWidth="1.2" />
+    <rect x="7" y="27" width="14" height="14" rx="7" fill="url(#menuJewelC)" stroke="#FFFFFF" strokeWidth="1.2" />
+    <rect x="27" y="27" width="14" height="14" rx="4.5" fill="#FFFFFF" fillOpacity="0.92" stroke="#E0F2FE" strokeWidth="1.2" />
+    {/* Center Diamond Star Pivot */}
+    <path
+      d="M24 18.5 L25.6 22.4 L29.5 24 L25.6 25.6 L24 29.5 L22.4 25.6 L18.5 24 L22.4 22.4 Z"
+      fill="#FFFBEB"
+    />
+  </svg>
+);
+
+export function App() {
+  const [prefs, setPrefs] = useState<SavedPrefs>(loadPrefs);
+  const [mode, setMode] = useState<AppMode>('HOME');
+  const [selectedTileIdx, setSelectedTileIdx] = useState(4);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  // Real Google & YouTube Account State (in-memory access token only!)
+  const [googleUser, setGoogleUser] = useState<GoogleAccountProfile | null>(null);
+  const [googleToken, setGoogleToken] = useState<string | null>(null);
+  const [isSigningIn, setIsSigningIn] = useState(false);
+
+  // Live GitHub IPTV Music & News Audio Channels + Custom M3U Importer
+  const [githubStations, setGithubStations] = useState<RadioStation[]>([]);
+  const [customM3uStations, setCustomM3uStations] = useState<RadioStation[]>([]);
+  const [isSyncingGithub, setIsSyncingGithub] = useState(false);
+
+  // Persistent Global Radio / Fast Audio-Only Engine State
+  const [stationId, setStationId] = useState<string>(RADIO_STATIONS[0].id);
+  const [radioPlaying, setRadioPlaying] = useState(false);
+  const [isAudioBuffering, setIsAudioBuffering] = useState(false);
+  const [radioVolume, setRadioVolume] = useState<number>(88);
+  const [deadStationIds, setDeadStationIds] = useState<Set<string>>(() => new Set());
+  const [radioReturnMode, setRadioReturnMode] = useState<AppMode>('HOME');
+  const audioRef = useRef<HTMLVideoElement | null>(null);
+  const deadStationIdsRef = useRef<Set<string>>(deadStationIds);
+  deadStationIdsRef.current = deadStationIds;
+
+  // Persistent Global YouTube / S.Music+ Pro Player State (ZERO freeze on PiP / Fullscreen!)
+  const [activeYtVideo, setActiveYtVideo] = useState<YouTubeVideoItem | null>(null);
+  const [ytQueue, setYtQueue] = useState<YouTubeVideoItem[]>(YOUTUBE_VIDEOS);
+  const [ytPlayerDisplay, setYtPlayerDisplay] = useState<PlayerDisplayMode>('full');
+  const [ytPlayerSourceMode, setYtPlayerSourceMode] = useState<'YTTV' | 'SMUSIC'>('YTTV');
+
+  // Left-edge mobile swipe-back tracker
+  const edgeSwipeRef = useRef<{ active: boolean; x: number; y: number }>({
+    active: false,
+    x: 0,
+    y: 0,
+  });
+
+  const [winSize, setWinSize] = useState(() => ({
+    w: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    h: typeof window !== 'undefined' ? window.innerHeight : 760,
+  }));
+
+  const showToast = useCallback((msg: string) => setToast(msg), []);
+
+  // Merge Curated + Custom M3U + Live GitHub iptv-org Music & News channels (deduplicated)
+  const allRadioStations = useMemo(() => {
+    const merged: RadioStation[] = [...customM3uStations, ...RADIO_STATIONS];
+    const seen = new Set(
+      merged.map((s) => s.name.toLowerCase().replace(/[^a-z0-9]/g, ''))
+    );
+    for (const gh of githubStations) {
+      const k = gh.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (k && !seen.has(k)) {
+        seen.add(k);
+        merged.push(gh);
+      }
+    }
+    return merged;
+  }, [customM3uStations, githubStations]);
+
+  const activeStationIdx = useMemo(() => {
+    const idx = allRadioStations.findIndex((s) => s.id === stationId);
+    return idx >= 0 ? idx : 0;
+  }, [allRadioStations, stationId]);
+
+  const activeStation: RadioStation = allRadioStations[activeStationIdx] || RADIO_STATIONS[0];
+
+  // Attach FastAudioEngine to the single persistent hidden <video> element (Audio-Only)
+  useEffect(() => {
+    sharedFastAudioEngine.attach(audioRef.current);
+    sharedFastAudioEngine.setVolume(radioVolume / 100);
+    return () => {
+      sharedFastAudioEngine.destroy();
+    };
+  }, []);
+
+  const handleChangeRadioVolume = useCallback((nextPct: number) => {
+    const clamped = clampVolumePercent(nextPct);
+    setRadioVolume(clamped);
+    sharedFastAudioEngine.setVolume(clamped / 100);
+  }, []);
+
+  // Background live GitHub iptv-org sync (India Music TV + World Music + Live News Audio)
+  const handleSyncGithubM3u = useCallback(
+    async (silent = false) => {
+      setIsSyncingGithub(true);
+      try {
+        const fetched = await fetchLiveGithubIptvChannels(!silent);
+        if (fetched.length > 0) {
+          setGithubStations(fetched);
+          if (!silent) {
+            showToast(`GitHub IPTV Synced · +${fetched.length} Music & News Audio Channels`);
+          }
+        } else if (!silent) {
+          showToast('Built-in GitHub Music & News Channels Ready');
+        }
+      } catch {
+        if (!silent) showToast('Offline mode · Using built-in Indian Music & News channels');
+      } finally {
+        setIsSyncingGithub(false);
+      }
+    },
+    [showToast]
+  );
+
+  // Import custom GitHub M3U URL or pasted #EXTINF text straight into Audio-Only Radio & S.Music
+  const handleImportCustomM3u = useCallback(
+    async (input: string) => {
+      const raw = input.trim();
+      if (!raw) return 0;
+      let text = raw;
+      if (raw.startsWith('http') && !raw.includes('\n')) {
+        try {
+          const res = await fetch(raw);
+          if (res.ok) text = await res.text();
+        } catch {
+          // Treat as single direct audio/HLS stream URL
+          const single: RadioStation = {
+            id: `custom_audio_${Date.now()}`,
+            language: 'MusicTV',
+            subRegion: 'Custom',
+            channelType: 'music-tv',
+            name: 'Custom Live Audio Stream',
+            stream: raw,
+            genre: 'Custom Stream · Audio Mode',
+            freq: 'CUSTOM',
+            accent: '#ec4899',
+            accent2: '#f59e0b',
+            sourceTag: 'Custom M3U',
+          };
+          setCustomM3uStations((prev) => [single, ...prev]);
+          showToast('Added custom audio stream!');
+          return 1;
+        }
+      }
+
+      const parsed = parseGithubM3u(text, 'custom', 45);
+      if (parsed.length > 0) {
+        setCustomM3uStations((prev) => [...parsed, ...prev]);
+        showToast(`Imported ${parsed.length} Audio-Only channels from M3U!`);
+        return parsed.length;
+      }
+      showToast('No playable streams found in M3U');
+      return 0;
+    },
+    [showToast]
+  );
+
+  useEffect(() => {
+    const unsub = initGoogleAuth(
+      (profile, token) => {
+        setGoogleUser(profile);
+        setGoogleToken(token);
+      },
+      (profile) => {
+        setGoogleUser(profile);
+        setGoogleToken(null);
+      }
+    );
+    return () => unsub();
+  }, []);
+
+  const handleGoogleSignIn = async () => {
+    setIsSigningIn(true);
+    try {
+      const res = await signInWithGoogleYouTube();
+      setGoogleUser(res.profile);
+      setGoogleToken(res.accessToken);
+      showToast(`Signed in as ${res.profile.displayName}`);
+    } catch {
+      showToast('Google sign-in cancelled or popup blocked');
+    } finally {
+      setIsSigningIn(false);
+    }
+  };
+
+  const handleGoogleSignOut = async () => {
+    await signOutGoogleYouTube();
+    setGoogleUser(null);
+    setGoogleToken(null);
+    showToast('Signed out of Google & YouTube');
+  };
+
+  useEffect(() => {
+    const onResize = () => setWinSize({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  // Unlock document scroll & apply YouTube Pro optical crystal backdrop when inside YT TV mode
+  useEffect(() => {
+    const rootEl = document.documentElement;
+    if (mode === 'YTTV') {
+      rootEl.classList.add('ytpro-active');
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    } else {
+      rootEl.classList.remove('ytpro-active');
+    }
+    return () => {
+      rootEl.classList.remove('ytpro-active');
+    };
+  }, [mode]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
+    } catch {
+      // ignore
+    }
+  }, [prefs]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 2600);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  // Real Sleep Timer auto-pause for Radio & Audio-Only mode
+  useEffect(() => {
+    const mins = prefs.extended.sleepTimerMin;
+    if (!mins || mins <= 0 || !radioPlaying) return;
+    const timer = window.setTimeout(() => {
+      sharedFastAudioEngine.pause();
+      setRadioPlaying(false);
+      setIsAudioBuffering(false);
+      setPrefs((p) => ({ ...p, extended: { ...p.extended, sleepTimerMin: 0 } }));
+      showToast(`Sleep Timer (${mins}m) paused audio`);
+    }, mins * 60 * 1000);
+    return () => window.clearTimeout(timer);
+  }, [prefs.extended.sleepTimerMin, radioPlaying, showToast]);
+
+  const syncAudioPlay = useCallback(
+    (station: RadioStation, play: boolean, failDepth = 0) => {
+      if (!audioRef.current) return;
+      sharedFastAudioEngine.attach(audioRef.current);
+      sharedFastAudioEngine.setVolume(radioVolume / 100);
+      if (play) {
+        sharedFastAudioEngine.play(
+          {
+            id: station.id,
+            name: station.name,
+            stream: station.stream,
+            fallbackStream: station.fallbackStream,
+            needsProxy: station.needsProxy,
+          },
+          {
+            onBuffering: () => setIsAudioBuffering(true),
+            onPlaying: () => setIsAudioBuffering(false),
+            onError: () => {
+              const nextDead = new Set(deadStationIdsRef.current);
+              nextDead.add(station.id);
+              deadStationIdsRef.current = nextDead;
+              setDeadStationIds(nextDead);
+
+              if (failDepth < 2) {
+                const recovered = pickNextHealthyStation(
+                  allRadioStations,
+                  station.id,
+                  1,
+                  nextDead,
+                  station.language
+                );
+                if (recovered && recovered.id !== station.id) {
+                  setStationId(recovered.id);
+                  setRadioPlaying(true);
+                  showToast(`Auto-tuned to ${recovered.name}`);
+                  syncAudioPlay(recovered, true, failDepth + 1);
+                  return;
+                }
+              }
+
+              setIsAudioBuffering(false);
+              setRadioPlaying(false);
+              showToast(`${station.name} stream busy · Tap another station`);
+            },
+          }
+        );
+      } else {
+        setIsAudioBuffering(false);
+        sharedFastAudioEngine.pause();
+      }
+    },
+    [showToast, radioVolume, allRadioStations]
+  );
+
+  const handleStepStation = useCallback(
+    (dir: number) => {
+      if (allRadioStations.length === 0) return;
+      const nextStation = pickNextHealthyStation(
+        allRadioStations,
+        activeStation.id,
+        dir >= 0 ? 1 : -1,
+        deadStationIdsRef.current
+      );
+      if (!nextStation) return;
+      setStationId(nextStation.id);
+      setRadioPlaying(true);
+      syncAudioPlay(nextStation, true);
+    },
+    [allRadioStations, activeStation.id, syncAudioPlay]
+  );
+
+  useEffect(() => {
+    if (activeYtVideo) return;
+    setBackgroundKeepAlive(radioPlaying);
+    syncLockScreenMediaSession({
+      title: activeStation.name,
+      artist: `${activeStation.subRegion || activeStation.language} · ${activeStation.genre}`,
+      album: 'S.TV+ Fast Audio Radio',
+      playing: radioPlaying,
+      onPlay: () => {
+        setRadioPlaying(true);
+        syncAudioPlay(activeStation, true);
+      },
+      onPause: () => {
+        setRadioPlaying(false);
+        syncAudioPlay(activeStation, false);
+      },
+      onPrev: () => handleStepStation(-1),
+      onNext: () => handleStepStation(1),
+    });
+  }, [activeStation, radioPlaying, activeYtVideo, syncAudioPlay, handleStepStation]);
+
+  const handleToggleRadioPlay = useCallback(() => {
+    const next = !radioPlaying;
+    setRadioPlaying(next);
+    syncAudioPlay(activeStation, next);
+  }, [radioPlaying, activeStation, syncAudioPlay]);
+
+  const handleSelectStation = useCallback(
+    (st: RadioStation) => {
+      setStationId(st.id);
+      setRadioPlaying(true);
+      syncAudioPlay(st, true);
+    },
+    [syncAudioPlay]
+  );
+
+  const handlePlayYtVideo = (
+    video: YouTubeVideoItem,
+    queue: YouTubeVideoItem[],
+    display: PlayerDisplayMode = 'full'
+  ) => {
+    if (radioPlaying) {
+      setRadioPlaying(false);
+      syncAudioPlay(activeStation, false);
+    }
+    if (mode === 'SMUSIC' || mode === 'YTTV') {
+      setYtPlayerSourceMode(mode);
+    }
+    setActiveYtVideo(video);
+    setYtQueue(queue.length > 0 ? queue : YOUTUBE_VIDEOS);
+    setYtPlayerDisplay(display);
+  };
+
+  const handleStepYtQueue = (dir: number) => {
+    if (!activeYtVideo || ytQueue.length === 0) return;
+    const idx = ytQueue.findIndex((v) => v.videoId === activeYtVideo.videoId);
+    const nextIdx = ((idx < 0 ? 0 : idx) + dir + ytQueue.length) % ytQueue.length;
+    setActiveYtVideo(ytQueue[nextIdx]);
+  };
+
+  const handleNavigateMode = useCallback(
+    (nextMode: AppMode, fromPopState = false) => {
+      if (
+        activeYtVideo &&
+        ytPlayerDisplay === 'full' &&
+        nextMode !== 'YTTV' &&
+        nextMode !== 'SMUSIC'
+      ) {
+        setYtPlayerDisplay('pip');
+      }
+      if (!fromPopState && nextMode !== 'HOME' && mode === 'HOME') {
+        try {
+          window.history.pushState({ stvMode: nextMode }, '');
+        } catch {
+          // ignore sandbox history limits
+        }
+      }
+      setMode(nextMode);
+    },
+    [activeYtVideo, ytPlayerDisplay, mode]
+  );
+
+  // Real Android / iOS / Browser Back Gesture (popstate) -> closes Menu or returns cleanly to Home
+  useEffect(() => {
+    const onPopState = () => {
+      if (settingsOpen) {
+        setSettingsOpen(false);
+        return;
+      }
+      if (mode !== 'HOME') {
+        handleNavigateMode('HOME', true);
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [mode, settingsOpen, handleNavigateMode]);
+
+  // Smooth Left-Edge Swipe-Right Gesture to go Back to Home on Mobile Touch Screens
+  const onRootTouchStart = (e: React.TouchEvent) => {
+    if (!prefs.extended.swipeBackEnabled || mode === 'HOME' || settingsOpen) return;
+    const t = e.touches[0];
+    if (t && t.clientX <= 30) {
+      edgeSwipeRef.current = { active: true, x: t.clientX, y: t.clientY };
+    } else {
+      edgeSwipeRef.current.active = false;
+    }
+  };
+
+  const onRootTouchEnd = (e: React.TouchEvent) => {
+    if (!edgeSwipeRef.current.active) return;
+    edgeSwipeRef.current.active = false;
+    const t = e.changedTouches[0];
+    if (!t) return;
+    const dx = t.clientX - edgeSwipeRef.current.x;
+    const dy = Math.abs(t.clientY - edgeSwipeRef.current.y);
+    if (dx > 64 && dy < 54) {
+      handleNavigateMode('HOME');
+      showToast('Swiped back to Home');
+    }
+  };
+
+  const theme: GlassThemeSpec =
+    GLASS_THEMES.find((g) => g.id === prefs.themeId) || GLASS_THEMES[0];
+  const accent =
+    prefs.pillAccentIdx === 0 ? theme.accent : PILL_ACCENTS[prefs.pillAccentIdx].c2;
+  const centeredTile = HOME_TILES[selectedTileIdx];
+  const wash = TILE_AMBIENT_WASH[centeredTile.id] || TILE_AMBIENT_WASH.YTTV;
+
+  // Unified Mobile + Portrait Tablet detection so phones AND tablets render ideally
+  const isPortrait = winSize.h > winSize.w * 1.06 && winSize.w < 900;
+  const isCompact = winSize.h < 560 || winSize.w < 960;
+
+  const cycleAspect = () => {
+    const list = ['Fit', 'Fill', 'Stretch', '16:9', '4:3'];
+    const next = list[(list.indexOf(prefs.aspectRatio) + 1) % list.length];
+    setPrefs((p) => ({ ...p, aspectRatio: next }));
+    showToast(`Aspect Ratio: ${next}`);
+  };
+
+  const isVideoHub = mode === 'YTTV' || mode === 'SMUSIC';
+  const effectivePlayerMode: PlayerDisplayMode =
+    ytPlayerDisplay === 'full' && !isVideoHub ? 'pip' : ytPlayerDisplay;
+
+  const isHeroPlaying = radioPlaying || Boolean(activeYtVideo);
+
+  return (
+    <div
+      className={
+        mode === 'YTTV'
+          ? 'w-full min-h-screen relative'
+          : 'w-screen h-screen overflow-hidden relative flex flex-col'
+      }
+      onTouchStart={onRootTouchStart}
+      onTouchEnd={onRootTouchEnd}
+    >
+      <video ref={audioRef} playsInline preload="none" className="hidden" />
+
+      {mode === 'HOME' ? (
+        <div className="relative w-full h-full flex flex-col overflow-hidden">
+          {/* Multi-Layer Dynamic Jewel Backdrop — Shifts Seamlessly with Active Wheel Icon Color */}
+          <div
+            className="absolute inset-0 transition-all duration-500"
+            style={{
+              background: `
+                radial-gradient(ellipse 68% 58% at 50% 52%, ${centeredTile.c1}66 0%, transparent 66%),
+                radial-gradient(ellipse 52% 48% at 80% 18%, ${centeredTile.c2}44 0%, transparent 64%),
+                radial-gradient(ellipse 84% 76% at 50% 48%, ${wash[0]} 0%, ${wash[1]} 54%, ${wash[2]} 100%)
+              `,
+            }}
+          />
+
+          {(prefs.widgets.showTopBar ?? true) && (
+            <TopWidgetsBar
+              accent={accent}
+              compact={isCompact}
+              portrait={isPortrait}
+              prefs={prefs.widgets}
+              weatherMode={prefs.extended.weatherMode}
+              onWeatherModeChange={(idx) =>
+                setPrefs((p) => ({ ...p, extended: { ...p.extended, weatherMode: idx } }))
+              }
+              onToast={showToast}
+            />
+          )}
+
+          <HomeWheel3D
+            tiles={HOME_TILES}
+            selectedIndex={selectedTileIdx}
+            onSelect={setSelectedTileIdx}
+            onLaunch={(tile) => handleNavigateMode(tile.id)}
+            compact={isCompact}
+            portrait={isPortrait}
+            disabled={settingsOpen}
+          />
+
+          <div
+            style={{
+              paddingLeft: 'calc(env(safe-area-inset-left, 0px) + 8px)',
+              paddingRight: 'calc(env(safe-area-inset-right, 0px) + 4px)',
+              paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 4px)',
+            }}
+            className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex items-end justify-between"
+          >
+            {(prefs.widgets.showMusicMini ?? true) ? (
+              <div className="pointer-events-auto flex items-center gap-1.5 pb-0.5">
+                <button
+                  type="button"
+                  onClick={() => (activeYtVideo ? handleStepYtQueue(-1) : handleStepStation(-1))}
+                  aria-label="Previous track"
+                  style={{
+                    background:
+                      'linear-gradient(165deg, rgba(244,114,182,0.34) 0%, rgba(236,72,153,0.12) 52%, rgba(244,114,182,0.24) 100%)',
+                    borderColor: 'rgba(251, 207, 232, 0.92)',
+                    boxShadow:
+                      '0 8px 20px -6px rgba(0,0,0,0.40), 0 0 15px -3px rgba(236,72,153,0.58), inset 0 1.5px 2px rgba(255,255,255,0.95)',
+                  }}
+                  className="crystal-orb w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-pink-50 active:scale-90 cursor-pointer"
+                >
+                  <SkipBack className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-pink-50" />
+                </button>
+
+                {/* Hero Full-Orb Music Widget: Luminous Music Art Fills Entire Circle + Super-Crisp Play/Pause Right in Front */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (activeYtVideo) {
+                      setMode(ytPlayerSourceMode);
+                      setYtPlayerDisplay('full');
+                    } else {
+                      handleToggleRadioPlay();
+                    }
+                  }}
+                  onDoubleClick={() =>
+                    handleNavigateMode(activeYtVideo ? ytPlayerSourceMode : 'RADIO')
+                  }
+                  aria-label={
+                    activeYtVideo
+                      ? 'Expand active music player'
+                      : radioPlaying
+                      ? 'Pause music (double tap to open Radio)'
+                      : 'Play music (double tap to open Radio)'
+                  }
+                  title="Tap to Play/Pause · Double-tap to open Radio & Sports Audio"
+                  style={{
+                    background: isHeroPlaying
+                      ? 'radial-gradient(circle at 30% 24%, rgba(251,113,133,0.92) 0%, rgba(236,72,153,0.88) 46%, rgba(147,51,234,0.92) 100%)'
+                      : 'radial-gradient(circle at 30% 24%, rgba(244,114,182,0.78) 0%, rgba(219,39,119,0.76) 52%, rgba(126,34,206,0.84) 100%)',
+                    borderColor: isHeroPlaying
+                      ? 'rgba(255, 241, 248, 0.98)'
+                      : 'rgba(251, 207, 232, 0.96)',
+                    boxShadow: isHeroPlaying
+                      ? '0 10px 26px -6px rgba(0,0,0,0.48), 0 0 28px 2px rgba(236,72,153,0.94), inset 0 2px 3px rgba(255,255,255,0.98)'
+                      : '0 8px 22px -6px rgba(0,0,0,0.42), 0 0 20px -2px rgba(236,72,153,0.74), inset 0 1.5px 2.5px rgba(255,255,255,0.96)',
+                  }}
+                  className="crystal-orb relative w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center text-white active:scale-90 cursor-pointer"
+                >
+                  {/* Animated subtle outer pulse ring while audio is live */}
+                  {isHeroPlaying && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -inset-[3px] rounded-full border border-pink-200/80 animate-pulse"
+                    />
+                  )}
+
+                  {/* Full-Orb Radiant Music Artwork Filling the Entire Round Disc (Background Layer) */}
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 64 64"
+                    className={`pointer-events-none absolute inset-0 w-full h-full ${
+                      isHeroPlaying ? 'opacity-95' : 'opacity-80'
+                    }`}
+                  >
+                    <circle cx="32" cy="32" r="27" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="1.2" />
+                    <circle cx="32" cy="32" r="21" fill="none" stroke="rgba(254,240,138,0.28)" strokeWidth="1.1" strokeDasharray="5 4" />
+                    <path
+                      d="M25 44 V17 L46 12 V39"
+                      fill="none"
+                      stroke="rgba(255,255,255,0.34)"
+                      strokeWidth="4.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d="M25 22 L46 17"
+                      fill="none"
+                      stroke="rgba(254,240,138,0.38)"
+                      strokeWidth="3.2"
+                      strokeLinecap="round"
+                    />
+                    <ellipse cx="20.5" cy="45" rx="6.5" ry="4.8" transform="rotate(-18 20.5 45)" fill="rgba(255,255,255,0.34)" />
+                    <ellipse cx="41.5" cy="40" rx="6.5" ry="4.8" transform="rotate(-18 41.5 40)" fill="rgba(255,255,255,0.34)" />
+                  </svg>
+
+                  {/* Super-Crisp High-Contrast Play / Pause Symbol Cleanly in FRONT */}
+                  <span
+                    className={`relative z-10 w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center ${
+                      isAudioBuffering ? 'animate-pulse' : ''
+                    }`}
+                    style={{
+                      background: 'radial-gradient(circle, rgba(15,23,42,0.52) 0%, rgba(15,23,42,0.16) 72%, transparent 100%)',
+                    }}
+                  >
+                    {isHeroPlaying ? (
+                      <Pause className="w-[19px] h-[19px] sm:w-[21px] sm:h-[21px] fill-white text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]" />
+                    ) : (
+                      <Play className="w-[19px] h-[19px] sm:w-[21px] sm:h-[21px] ml-0.5 fill-white text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]" />
+                    )}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => (activeYtVideo ? handleStepYtQueue(1) : handleStepStation(1))}
+                  aria-label="Next track"
+                  style={{
+                    background:
+                      'linear-gradient(165deg, rgba(244,114,182,0.34) 0%, rgba(236,72,153,0.12) 52%, rgba(244,114,182,0.24) 100%)',
+                    borderColor: 'rgba(251, 207, 232, 0.92)',
+                    boxShadow:
+                      '0 8px 20px -6px rgba(0,0,0,0.40), 0 0 15px -3px rgba(236,72,153,0.58), inset 0 1.5px 2px rgba(255,255,255,0.95)',
+                  }}
+                  className="crystal-orb w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-pink-50 active:scale-90 cursor-pointer"
+                >
+                  <SkipForward className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-pink-50" />
+                </button>
+              </div>
+            ) : (
+              <div />
+            )}
+
+            {/* 100% Pure Circular Round Crystal Command Menu Orb */}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setSettingsOpen(true);
+              }}
+              aria-label="Open Menu & Settings"
+              style={{
+                background:
+                  'linear-gradient(145deg, rgba(15,23,42,0.68) 0%, rgba(30,41,59,0.56) 52%, rgba(88,28,135,0.62) 100%)',
+                borderColor: 'rgba(224, 242, 254, 0.90)',
+                boxShadow: `0 12px 28px -6px rgba(0,0,0,0.55), 0 0 22px -4px ${centeredTile.c1}aa, inset 0 2px 3px rgba(255,255,255,0.92), inset 0 -2px 5px rgba(0,0,0,0.42)`,
+              }}
+              className="pointer-events-auto crystal-orb relative w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center text-white hover:scale-105 active:scale-95 cursor-pointer transition-all"
+            >
+              <LuxuryMenuCommandIcon size={20} />
+            </button>
+          </div>
+        </div>
+      ) : mode === 'YTTV' ? (
+        <YtProApp onBackHome={() => handleNavigateMode('HOME')} />
+      ) : mode === 'IPTV' || mode === 'JIOTV' || mode === 'STV' ? (
+        <LiveTvModeView
+          mode={mode}
+          portrait={isPortrait}
+          accent={accent}
+          decoder={prefs.decoder}
+          aspectRatio={prefs.aspectRatio}
+          onCycleAspect={cycleAspect}
+          onBackHome={() => handleNavigateMode('HOME')}
+          onOpenRadio={() => {
+            setRadioReturnMode(mode);
+            handleNavigateMode('RADIO');
+          }}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onToast={showToast}
+        />
+      ) : (
+        <HubModesView
+          mode={mode}
+          portrait={isPortrait}
+          accent={accent}
+          allRadioStations={allRadioStations}
+          activeStation={activeStation}
+          isRadioPlaying={radioPlaying}
+          isAudioBuffering={isAudioBuffering}
+          radioVolume={radioVolume}
+          deadStationIds={deadStationIds}
+          onChangeRadioVolume={handleChangeRadioVolume}
+          isSyncingGithub={isSyncingGithub}
+          includeGithubMusicTv={prefs.extended.includeGithubMusicTv}
+          onSyncGithubM3u={() => handleSyncGithubM3u(false)}
+          onImportCustomM3u={handleImportCustomM3u}
+          onSelectStation={handleSelectStation}
+          onToggleRadioPlay={handleToggleRadioPlay}
+          onStepStation={handleStepStation}
+          activeYtVideo={activeYtVideo}
+          ytPlayerDisplay={effectivePlayerMode}
+          onPlayYtVideo={handlePlayYtVideo}
+          googleUser={googleUser}
+          googleToken={googleToken}
+          isSigningIn={isSigningIn}
+          onGoogleSignIn={handleGoogleSignIn}
+          onGoogleSignOut={handleGoogleSignOut}
+          backLabel={mode === 'RADIO' && radioReturnMode !== 'HOME' ? `Back to ${radioReturnMode}` : 'Back'}
+          onBackHome={() => {
+            if (mode === 'RADIO' && radioReturnMode !== 'HOME') {
+              const target = radioReturnMode;
+              setRadioReturnMode('HOME');
+              handleNavigateMode(target);
+            } else {
+              handleNavigateMode('HOME');
+            }
+          }}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onToast={showToast}
+        />
+      )}
+
+      {/* PERSISTENT SINGLE-INSTANCE PRO YOUTUBE / MUSIC PLAYER */}
+      {activeYtVideo && (
+        <div
+          className={
+            effectivePlayerMode === 'full'
+              ? mode === 'YTTV'
+                ? 'fixed top-[56px] bottom-[58px] left-3 right-3 md:right-[324px] lg:right-[354px] z-[60]'
+                : 'fixed top-[56px] bottom-3 left-3 right-3 md:right-[324px] lg:right-[354px] z-[60]'
+              : ''
+          }
+        >
+          <CustomYouTubePlayer
+            videoId={activeYtVideo.videoId}
+            title={activeYtVideo.title}
+            channel={activeYtVideo.channel}
+            isLive={activeYtVideo.duration === 'LIVE'}
+            displayMode={effectivePlayerMode}
+            onChangeDisplayMode={(next) => {
+              if (next === 'full' && mode !== 'YTTV' && mode !== 'SMUSIC') {
+                setMode(ytPlayerSourceMode);
+              }
+              setYtPlayerDisplay(next);
+            }}
+            onClose={() => setActiveYtVideo(null)}
+            onPrev={() => handleStepYtQueue(-1)}
+            onNext={() => handleStepYtQueue(1)}
+            onToast={showToast}
+          />
+        </div>
+      )}
+
+      {toast && (
+        <div className="pointer-events-none fixed top-4 left-1/2 -translate-x-1/2 z-[100]">
+          <div className="crystal-glass rounded-full px-4 py-1.5 text-xs font-extrabold text-white whitespace-nowrap">
+            {toast}
+          </div>
+        </div>
+      )}
+
+      <CrystalSettingsDrawer
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        currentMode={mode}
+        onSwitchMode={(nextMode) => handleNavigateMode(nextMode)}
+        theme={theme}
+        onSelectTheme={(t) => setPrefs((p) => ({ ...p, themeId: t.id }))}
+        pillAccentIdx={prefs.pillAccentIdx}
+        onSelectPillAccent={(idx) => setPrefs((p) => ({ ...p, pillAccentIdx: idx }))}
+        widgetPrefs={prefs.widgets}
+        onUpdateWidgets={(widgets) => setPrefs((p) => ({ ...p, widgets }))}
+        decoder={prefs.decoder}
+        onSelectDecoder={(decoder) => setPrefs((p) => ({ ...p, decoder }))}
+        aspectRatio={prefs.aspectRatio}
+        onSelectAspect={(aspectRatio) => setPrefs((p) => ({ ...p, aspectRatio }))}
+        parentalLocked={prefs.parentalLocked}
+        onToggleParental={() => {
+          setPrefs((p) => ({ ...p, parentalLocked: !p.parentalLocked }));
+          showToast(prefs.parentalLocked ? 'Parental Control Unlocked' : 'Parental Control Locked');
+        }}
+        extended={prefs.extended}
+        onUpdateExtended={(patch) =>
+          setPrefs((p) => ({ ...p, extended: { ...p.extended, ...patch } }))
+        }
+        githubChannelCount={allRadioStations.length}
+        isSyncingGithub={isSyncingGithub}
+        onSyncGithubM3u={() => handleSyncGithubM3u(false)}
+        onImportCustomM3u={handleImportCustomM3u}
+        onResetDefaults={() => {
+          setPrefs(DEFAULT_PREFS);
+          showToast('All settings restored to Crystal defaults');
+        }}
+        googleUser={googleUser}
+        googleToken={googleToken}
+        isSigningIn={isSigningIn}
+        onGoogleSignIn={handleGoogleSignIn}
+        onGoogleSignOut={handleGoogleSignOut}
+        onOpenVoiceSearch={() => setVoiceOpen(true)}
+        onToast={showToast}
+      />
+
+      <VoiceSearchOverlay
+        open={voiceOpen}
+        onClose={() => setVoiceOpen(false)}
+        onVoiceNavigate={(nextMode, note) => {
+          handleNavigateMode(nextMode);
+          showToast(`Voice: ${note}`);
+        }}
+      />
+    </div>
+  );
+}
+
+export default App;

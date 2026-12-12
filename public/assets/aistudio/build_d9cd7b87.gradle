@@ -1,0 +1,29 @@
+// Convenience skeleton only.
+// The real build is build_tablet.ps1 (javac + d8 + uber-apk-signer); Gradle is NOT used.
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.jio.jioplay.jiotvplustwo'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.shwet.media.stvplus'
+        minSdk 21
+        targetSdk 34
+        versionCode 6051
+        versionName '6.0.51'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+}

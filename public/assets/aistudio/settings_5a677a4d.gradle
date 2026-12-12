@@ -1,0 +1,4 @@
+// Convenience skeleton only — the real build is build_tablet.ps1 and does not use Gradle.
+rootProject.name = 'stvplus-tablet'
+include ':app'
+project(':app').projectDir = file('.')

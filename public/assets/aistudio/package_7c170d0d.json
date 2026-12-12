@@ -1,0 +1,7 @@
+{
+  "name": "stvplus-tablet",
+  "version": "6.0.51",
+  "private": true,
+  "description": "S.TV+ tablet app (com.shwet.media.stvplus) source-only export for AI-assisted editing. Android WebView-based; Java 8 sources compiled with javac + d8, not Gradle.",
+  "license": "UNLICENSED"
+}
