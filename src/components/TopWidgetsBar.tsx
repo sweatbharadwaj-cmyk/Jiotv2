@@ -489,75 +489,95 @@ const CelestialTourbillonClock: React.FC<{ size: number }> = ({ size }) => {
         ctx.stroke();
       }
 
-      // Deep Cosmic Midnight-Sapphire Sunburst Dial
-      const innerR = r * 0.875;
+      // Luminous Crystal-Pearl Glass Dial (ZERO black dialer!)
+      const innerR = r * 0.885;
       const dialGrad = ctx.createRadialGradient(
-        cx - innerR * 0.16,
+        cx - innerR * 0.18,
         cy - innerR * 0.24,
-        innerR * 0.05,
+        innerR * 0.06,
         cx,
         cy,
         innerR
       );
-      dialGrad.addColorStop(0, '#1e3a6d');
-      dialGrad.addColorStop(0.55, '#0b1834');
-      dialGrad.addColorStop(1, '#040814');
+      dialGrad.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
+      dialGrad.addColorStop(0.55, 'rgba(241, 247, 255, 0.90)');
+      dialGrad.addColorStop(0.86, 'rgba(224, 242, 254, 0.84)');
+      dialGrad.addColorStop(1, 'rgba(254, 243, 199, 0.88)');
       ctx.beginPath();
       ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
       ctx.fillStyle = dialGrad;
       ctx.fill();
 
-      // Subtle sparkling micro stars inside midnight dial
+      // Subtle crystalline inner bezel ring
+      ctx.beginPath();
+      ctx.arc(cx, cy, innerR * 0.965, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(217, 119, 6, 0.35)';
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+
+      // Subtle luminous crystal glint stars
       const dialStars = [
-        { x: -0.34, y: -0.26, s: 0.042, sp: 2.3 },
-        { x: 0.36, y: -0.22, s: 0.038, sp: 1.9 },
-        { x: -0.34, y: 0.24, s: 0.036, sp: 2.8 },
-        { x: 0.34, y: 0.26, s: 0.04, sp: 2.1 },
+        { x: -0.34, y: -0.26, s: 0.036, sp: 2.3 },
+        { x: 0.36, y: -0.22, s: 0.034, sp: 1.9 },
       ];
       dialStars.forEach((st) => {
-        const al = 0.25 + 0.6 * (0.5 + 0.5 * Math.sin(secAnim * st.sp + st.x * 10));
+        const al = 0.28 + 0.45 * (0.5 + 0.5 * Math.sin(secAnim * st.sp + st.x * 10));
         drawStar4(cx + innerR * st.x, cy + innerR * st.y, innerR * st.s, al);
       });
 
-      // Clean Outer Minute & Hour Track
+      // Crisp Horological Outer Minute & Hour Track
       for (let i = 0; i < 60; i++) {
         const a = ((i * 6 - 90) * Math.PI) / 180;
         const isHour = i % 5 === 0;
         const rOuter = innerR * 0.95;
-        const rInner = isHour ? innerR * 0.86 : innerR * 0.90;
+        const rInner = isHour ? innerR * 0.855 : innerR * 0.905;
         ctx.beginPath();
         ctx.moveTo(cx + Math.cos(a) * rInner, cy + Math.sin(a) * rInner);
         ctx.lineTo(cx + Math.cos(a) * rOuter, cy + Math.sin(a) * rOuter);
-        ctx.strokeStyle = isHour ? '#FEF08A' : 'rgba(255,255,255,0.34)';
-        ctx.lineWidth = isHour ? 1.5 : 0.6;
+        ctx.strokeStyle = isHour ? '#B45309' : 'rgba(15, 23, 42, 0.32)';
+        ctx.lineWidth = isHour ? 1.6 : 0.65;
         ctx.lineCap = 'round';
         ctx.stroke();
       }
 
-      // SUPER-CRISP READABLE ARABIC WATCH NUMBERS 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12!
-      const numeralFont = Math.max(7.2, Math.round(size * 0.125));
+      // SUPER-CRISP HIGH-CONTRAST ARABIC WATCH NUMBERS 1..12 ON LUMINOUS DIAL
+      const numeralFont = Math.max(7.6, Math.round(size * 0.132));
       ctx.save();
       ctx.font = `800 ${numeralFont}px "Outfit", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       for (let h = 1; h <= 12; h++) {
         const a = ((h * 30 - 90) * Math.PI) / 180;
-        const nr = innerR * 0.70;
+        const nr = innerR * 0.715;
         const nx = cx + Math.cos(a) * nr;
         const ny = cy + Math.sin(a) * nr;
         const isMain = h === 12 || h === 3 || h === 6 || h === 9;
-        ctx.fillStyle = isMain ? '#FEF08A' : '#FFFFFF';
-        ctx.shadowColor = 'rgba(0,0,0,0.85)';
-        ctx.shadowBlur = 3;
+        ctx.fillStyle = isMain ? '#92400E' : '#0F172A';
+        ctx.shadowColor = 'rgba(255,255,255,0.75)';
+        ctx.shadowBlur = 1.5;
         ctx.fillText(String(h), nx, ny);
       }
+      ctx.restore();
+
+      // CLEAN INLAID DATE DIRECTLY ON LUMINOUS DIAL (NO BOX / NO 4 CORNERS AROUND DATE!)
+      const dayNumStr = String(now.getDate());
+      const monStr = now.toLocaleDateString('en-IN', { month: 'short' }).toUpperCase();
+      ctx.save();
+      const dateFont = Math.max(7.2, Math.round(size * 0.102));
+      ctx.font = `900 ${dateFont}px "Outfit", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#92400E';
+      ctx.shadowColor = 'rgba(255,255,255,0.85)';
+      ctx.shadowBlur = 2;
+      ctx.fillText(`${dayNumStr} ${monStr}`, cx, cy + innerR * 0.34);
       ctx.restore();
 
       const sec = now.getSeconds() + now.getMilliseconds() / 1000;
       const min = now.getMinutes() + sec / 60;
       const hr = (now.getHours() % 12) + min / 60;
 
-      // Luminous Faceted Dauphine Hands
+      // Sculpted Sapphire & Gold Dauphine Hands (High contrast on luminous crystal dial)
       const drawSwordHand = (
         angleRad: number,
         length: number,
@@ -568,8 +588,8 @@ const CelestialTourbillonClock: React.FC<{ size: number }> = ({ size }) => {
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(angleRad);
-        ctx.shadowColor = 'rgba(0,0,0,0.65)';
-        ctx.shadowBlur = 3.5;
+        ctx.shadowColor = 'rgba(15, 23, 42, 0.32)';
+        ctx.shadowBlur = 3;
         ctx.beginPath();
         ctx.moveTo(-length * 0.18, 0);
         ctx.lineTo(0, -width);
@@ -590,16 +610,16 @@ const CelestialTourbillonClock: React.FC<{ size: number }> = ({ size }) => {
       drawSwordHand(
         ((hr * 30 - 90) * Math.PI) / 180,
         innerR * 0.48,
-        Math.max(2.1, size * 0.038),
-        '#FEF08A',
-        '#B45309'
+        Math.max(2.3, size * 0.040),
+        '#1E293B',
+        '#0F172A'
       );
       drawSwordHand(
         ((min * 6 - 90) * Math.PI) / 180,
-        innerR * 0.68,
-        Math.max(1.6, size * 0.029),
-        '#FFFFFF',
-        '#94A3B8'
+        innerR * 0.70,
+        Math.max(1.75, size * 0.030),
+        '#0284C7',
+        '#1E3A8A'
       );
 
       // Smooth 60fps Ruby-Tipped Sweeping Second Hand
@@ -609,18 +629,18 @@ const CelestialTourbillonClock: React.FC<{ size: number }> = ({ size }) => {
       ctx.rotate(sRad);
       ctx.beginPath();
       ctx.moveTo(-innerR * 0.22, 0);
-      ctx.lineTo(innerR * 0.80, 0);
-      ctx.strokeStyle = '#FB7185';
-      ctx.lineWidth = Math.max(1.15, size * 0.018);
+      ctx.lineTo(innerR * 0.82, 0);
+      ctx.strokeStyle = '#E11D48';
+      ctx.lineWidth = Math.max(1.25, size * 0.019);
       ctx.lineCap = 'round';
       ctx.stroke();
       ctx.restore();
 
       // 24K Gold Center Jewel Cap
-      const capR = Math.max(2.6, size * 0.052);
+      const capR = Math.max(2.8, size * 0.052);
       ctx.beginPath();
       ctx.arc(cx, cy, capR, 0, Math.PI * 2);
-      ctx.fillStyle = '#F59E0B';
+      ctx.fillStyle = '#D97706';
       ctx.fill();
       ctx.beginPath();
       ctx.arc(cx, cy, capR * 0.46, 0, Math.PI * 2);
@@ -1484,9 +1504,9 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
 
   const clampNum = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
-  // Ultra-tight edge-to-edge minimal margins & seams so ZERO content ever gets clipped or wasted!
-  const outerPadX = 3;
-  const gapPx = 3;
+  // Clean unified spacing across top pills with zero wasted gaps & zero cramped watch edges
+  const outerPadX = portrait ? 4 : 6;
+  const gapPx = portrait ? 4 : 5;
 
   // Generous responsive height so Watch, Weather & 4 Numbered Telemetry Watches are crystal-clear
   const landBarH =
@@ -1494,9 +1514,9 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
       ? Math.round(clampNum(dims.vh * 0.24, 82, 94))
       : dims.vh <= 650
       ? Math.round(clampNum(dims.vh * 0.20, 98, 116))
-      : Math.round(clampNum(dims.vh * 0.165, 116, 136));
+      : Math.round(clampNum(dims.vh * 0.165, 116, 134));
 
-  const portraitRowH = Math.round(clampNum(dims.vh * 0.112, 86, 104));
+  const portraitRowH = Math.round(clampNum(dims.vh * 0.114, 88, 106));
   const activeBarH = portrait ? portraitRowH : landBarH;
   const isTight = activeBarH < 96 || dims.w < 840;
   const isUltraTight = activeBarH < 86 || dims.w < 660;
@@ -1505,17 +1525,14 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
     INDIAN_FESTIVALS[(festOffset + k) % INDIAN_FESTIVALS.length]
   );
 
+  // Frameless circular watch sized naturally to activeBarH with gentle breathing room (no tight squeeze!)
+  const watchSize = Math.round(clampNum(activeBarH - 6, 70, 126));
+  const watchSlotW = watchSize + 6;
+
   let statsPillW = 320;
-  let watchPillW = 180;
 
   if (portrait) {
     const usableW = Math.max(300, dims.w - outerPadX * 2);
-    const r1Weights =
-      (prefs.showFest ? 1.04 : 0) + (prefs.showClockWeather ? 1.08 + 1.24 : 0);
-    const r1Count = (prefs.showFest ? 1 : 0) + (prefs.showClockWeather ? 2 : 0);
-    const r1Net = Math.max(240, usableW - Math.max(0, r1Count - 1) * gapPx);
-    watchPillW = r1Weights > 0 ? r1Net * (1.08 / r1Weights) : 118;
-
     const r2Weights = (prefs.showSports ? 0.96 : 0) + (prefs.showStats ? 1.48 : 0);
     const r2Count = (prefs.showSports ? 1 : 0) + (prefs.showStats ? 1 : 0);
     const r2Net = Math.max(240, usableW - Math.max(0, r2Count - 1) * gapPx);
@@ -1523,18 +1540,19 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
   } else {
     const usableW = Math.max(540, dims.w - outerPadX * 2);
     const wFest = prefs.showFest ? 1.00 : 0;
-    const wSports = prefs.showSports ? 1.12 : 0;
-    const wWatch = prefs.showClockWeather ? 1.12 : 0;
-    const wWeather = prefs.showClockWeather ? 1.24 : 0;
-    const wStats = prefs.showStats ? 2.08 : 0;
-    const totalW = wFest + wSports + wWatch + wWeather + wStats || 1;
+    const wSports = prefs.showSports ? 1.15 : 0;
+    const wWeather = prefs.showClockWeather ? 1.28 : 0;
+    const wStats = prefs.showStats ? 2.10 : 0;
+    const totalW = wFest + wSports + wWeather + wStats || 1;
     const count =
       (prefs.showFest ? 1 : 0) +
       (prefs.showSports ? 1 : 0) +
       (prefs.showClockWeather ? 2 : 0) +
       (prefs.showStats ? 1 : 0);
-    const netW = Math.max(480, usableW - Math.max(0, count - 1) * gapPx);
-    watchPillW = netW * (wWatch / totalW);
+    const netW = Math.max(
+      420,
+      usableW - Math.max(0, count - 1) * gapPx - (prefs.showClockWeather ? watchSlotW : 0)
+    );
     statsPillW = netW * (wStats / totalW);
   }
 
@@ -1545,11 +1563,6 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
     clampNum(Math.min(perDialW - 2, activeBarH - dialLabelStackH - 4), 40, 82)
   );
   const compactLabels = perDialW < 58 || isUltraTight;
-
-  const watchSideBySide = !portrait && watchPillW >= activeBarH + 40;
-  const watchSize = watchSideBySide
-    ? Math.round(clampNum(Math.min(watchPillW * 0.60, activeBarH - 6), 68, 114))
-    : Math.round(clampNum(Math.min(watchPillW - 6, activeBarH - (isUltraTight ? 14 : 18)), 58, 98));
 
   const sportIconSize = Math.round(clampNum(activeBarH * 0.34, 24, 36));
   const pillRadius = isUltraTight ? 14 : isTight ? 16 : 18;
@@ -1763,59 +1776,28 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
     </button>
   );
 
-  // ========================== 3. ADVANCED 3D CELESTIAL-TOURBILLON WATCH WIDGET ==========================
+  // ========================== 3. FRAMELESS PURE-CIRCULAR CRYSTAL HOROLOGY WATCH (ZERO 4-CORNER BOX!) ==========================
   const watchCard = prefs.showClockWeather && (
     <button
       type="button"
+      data-testid="top-clock-widget"
+      aria-label={`Analog Clock ${hh12}:${mm} ${ampm}, ${dayShort} ${dateShort}`}
       onClick={() => onToast(`${hh12}:${mm} ${ampm} · ${dayShort}, ${dateShort}`)}
       style={{
+        width: watchSlotW,
         height: activeBarH,
-        borderRadius: pillRadius,
-        flex: portrait ? '1.08 1 0%' : '1.12 1 0%',
-        backgroundImage:
-          'radial-gradient(circle at 28% 20%, rgba(254, 240, 138, 0.28) 0%, transparent 60%), linear-gradient(155deg, rgba(30, 58, 138, 0.44) 0%, rgba(15, 23, 42, 0.56) 56%, rgba(180, 83, 9, 0.34) 100%)',
-        borderColor: 'rgba(253, 224, 71, 0.80)',
-        boxShadow:
-          '0 14px 30px -10px rgba(0,0,0,0.54), 0 0 22px -6px rgba(245, 158, 11, 0.45), inset 0 2px 3px rgba(255,251,235,0.92), inset 0 -3px 7px rgba(15,23,42,0.55)',
+        flex: '0 0 auto',
       }}
-      className={`crystal-glass min-w-0 px-1.5 py-0.5 flex ${
-        watchSideBySide
-          ? 'flex-row items-center justify-center gap-2'
-          : 'flex-col items-center justify-between'
-      } transition-transform active:scale-[0.98] cursor-pointer`}
+      className="relative rounded-full bg-transparent border-0 p-0 flex items-center justify-center transition-transform active:scale-95 cursor-pointer shrink-0 focus-visible:outline-none"
     >
-      <div className="flex items-center justify-center shrink-0">
+      <div
+        className="rounded-full flex items-center justify-center shrink-0"
+        style={{
+          filter: 'drop-shadow(0 8px 18px rgba(0,0,0,0.48)) drop-shadow(0 0 12px rgba(251,191,36,0.34))',
+        }}
+      >
         <CelestialTourbillonClock size={watchSize} />
       </div>
-
-      {watchSideBySide ? (
-        <div className="flex flex-col items-start justify-center min-w-0">
-          <div className="flex items-baseline gap-1">
-            <span
-              className="text-[20px] lg:text-[23px] font-black text-white tabular-nums leading-none tracking-tight"
-              style={{ textShadow, fontFamily: 'var(--font-display)' }}
-            >
-              {hh12}:{mm}
-            </span>
-            <span className="text-[9.5px] font-black text-amber-300 leading-none">{ampm}</span>
-          </div>
-          <span
-            className="mt-1 text-[9.5px] font-extrabold text-amber-100 uppercase tracking-wider truncate"
-            style={{ textShadow }}
-          >
-            {dayShort} · {dateShort}
-          </span>
-        </div>
-      ) : (
-        <div
-          className={`${
-            isUltraTight ? 'text-[8.5px]' : 'text-[9.8px]'
-          } font-black text-white tabular-nums whitespace-nowrap leading-none truncate max-w-full`}
-          style={{ textShadow, fontFamily: 'var(--font-display)' }}
-        >
-          {hh12}:{mm} {ampm} · {dateShort}
-        </div>
-      )}
     </button>
   );
 

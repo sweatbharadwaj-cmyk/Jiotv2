@@ -86,6 +86,7 @@ export const MUSIC_PLATFORM_HUBS: MusicPlatformHub[] = [
 export type RadioCategoryId =
   | 'All'
   | 'AIR'
+  | 'Bhakti'
   | 'IndiaFM'
   | 'MusicTV'
   | 'News'
@@ -101,6 +102,7 @@ export interface RadioCategoryMeta {
 export const RADIO_CATEGORIES: RadioCategoryMeta[] = [
   { id: 'All', label: 'All Stations', shortLabel: 'All' },
   { id: 'AIR', label: 'All India Radio', shortLabel: 'AIR' },
+  { id: 'Bhakti', label: 'Bhakti & Devotional', shortLabel: 'Bhakti' },
   { id: 'IndiaFM', label: 'India FM', shortLabel: 'India FM' },
   { id: 'MusicTV', label: 'Music TV Audio', shortLabel: 'Music TV' },
   { id: 'News', label: 'TV News Audio', shortLabel: 'TV News' },

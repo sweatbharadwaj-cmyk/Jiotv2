@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { HomeTile } from '../data/stvCatalog';
 import { BrandMark } from './BrandMarks';
+import { computeWheelMetrics, computeWheelSlot } from '../utils/wheelGeometry';
 
 interface HomeWheel3DProps {
   tiles: HomeTile[];
@@ -201,22 +202,10 @@ export const HomeWheel3D: React.FC<HomeWheel3DProps> = ({
   }, [n, tiles, onLaunch, disabled]);
 
   // ============================================================================
-  // UNIFIED MOBILE + TABLET + DESKTOP 3D SIZING & GENTLE PANORAMIC ARC CURVE
-  // Maximizes visual presence on BOTH phones & tablets while guaranteeing a clean
-  // safe gap from top widgets and bottom corner controls!
+  // ENLARGED HERO + DRAMATIC 3D GEOMETRIC SLANT (SHARED ACROSS ALL 360° WHEELS)
   // ============================================================================
-  const rawOrbSize = portrait
-    ? Math.round(clamp(Math.min(stage.h * 0.65, stage.w * 0.84), 220, 392))
-    : Math.round(clamp(Math.min(stage.h * 0.74, stage.w * 0.40), 228, 488));
-
-  const labelZoneH = Math.round(clamp(rawOrbSize * 0.17, 46, 76));
-  // Strict vertical safe-zone clamp: larger commanding wheel while staying cleanly below top widgets & above bottom pill!
-  const orbSize = Math.max(196, Math.min(rawOrbSize, Math.floor(stage.h - labelZoneH - 44)));
-  const itemW = orbSize;
-  const itemH = orbSize + labelZoneH;
-  const iconSize = Math.round(orbSize * 0.82);
-  const wheelOffsetY = stage.h < 380 ? 2 : stage.h < 620 ? 6 : 12;
-  const perCardPx = Math.max(80, orbSize * 0.34);
+  const metrics = computeWheelMetrics(stage.w, stage.h, portrait, 38);
+  const { orbSize, itemW, itemH, iconSize, wheelOffsetY, perCardPx, localPerspectivePx } = metrics;
 
   const handlePointerDown = (e: React.PointerEvent) => {
     if (disabled) return;
@@ -312,31 +301,13 @@ export const HomeWheel3D: React.FC<HomeWheel3DProps> = ({
     }
   };
 
-  const edgePad = Math.max(8, Math.round(stage.w * 0.01));
-  const s0 = 1.0;
-  const s1 = portrait ? 0.80 : 0.82;
-  const scaleStep = portrait ? 0.10 : 0.095;
-  const s4Est = Math.max(0.48, s1 - scaleStep * 3);
-  const outerProjHalf4 = 0.5 * orbSize * s4Est * 0.47;
-
-  // Match horizontal spacing directly to each orb's projected 3D width -> ZERO gaping space, ZERO deep burying
-  const screenHalfBudget = Math.max(orbSize * 0.78, stage.w * 0.5 - edgePad - outerProjHalf4);
-  const halfBudget = Math.min(screenHalfBudget, orbSize * (portrait ? 1.16 : 1.62));
-
-  const f1 = halfBudget * (portrait ? 0.44 : 0.415);
-  const restBudget = Math.max(orbSize * 0.40, halfBudget - f1);
-  const w2 = restBudget * 0.44;
-  const w3 = restBudget * 0.33;
-  const w4 = restBudget * 0.23;
-
-  const localPerspectivePx = Math.round(orbSize * 1.42);
-  const lean = clamp(-renderVel * 2.6, -9, 9);
   const activeRoundedIdx = mod(Math.round(renderPos), n);
   const activeTile = tiles[activeRoundedIdx] || tiles[0];
 
   return (
     <div
       ref={stageRef}
+      data-testid="home-wheel-stage"
       className="relative flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden touch-pan-y select-none cursor-grab active:cursor-grabbing"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
@@ -372,46 +343,13 @@ export const HomeWheel3D: React.FC<HomeWheel3DProps> = ({
 
       <div className="relative w-full h-full">
         {tiles.map((tile, i) => {
-          let u = i - renderPos;
-          u -= n * Math.round(u / n);
-          const a = Math.abs(u);
-          const sign = u < 0 ? -1 : 1;
-
-          const xL =
-            a <= 1
-              ? f1 * a
-              : a <= 2
-              ? f1 + w2 * (a - 1)
-              : a <= 3
-              ? f1 + w2 + w3 * (a - 2)
-              : f1 + w2 + w3 + w4 * clamp(a - 3, 0, 1.5);
-
-          const baseScale =
-            a < 1
-              ? s0 + (s1 - s0) * a
-              : Math.max(0.46, s1 - scaleStep * (a - 1));
-
-          const velSquash = 1 - Math.min(Math.abs(renderVel) * 0.008, 0.04);
-          const sc = baseScale * velSquash;
-
-          // Clean, unmistakable lighter 3D slant (38° -> 62°): never flat/straight, never crushed edge-on
-          const turnDeg =
-            a < 1 ? 38 * Math.pow(a, 0.72) : Math.min(62, 38 + 8.0 * (a - 1));
-          const rotY = -sign * turnDeg + lean * Math.min(1, a);
-          const rotX = 2.4 + Math.min(2.6, a * 0.75);
-          const arcLiftY = -Math.min(12, a * a * 1.15);
-
-          const baseAlpha = a < 1 ? 1 - 0.02 * a : Math.max(0.80, 0.98 - 0.05 * (a - 1));
-          const portraitFade = portrait && a > 2.2 ? clamp((3.0 - a) / 0.8, 0, 1) : 1;
-          const wrapFade = clamp((n / 2 - a + 0.35) / 0.55, 0, 1);
-          const opacity = clamp(baseAlpha * wrapFade * portraitFade, 0, 1);
-
-          const zIndex = Math.round(200 - a * 30);
-          const isCenter = i === activeRoundedIdx && a < 0.35;
+          const slot = computeWheelSlot(i, renderPos, renderVel, n, metrics, stage.w, portrait);
+          const a = slot.absOffset;
+          const isCenter = slot.isCenter;
           const showLabel = portrait ? isCenter : true;
           const labelOpacity = isCenter
             ? 1
-            : clamp(1 - Math.max(0, a - 1) * 0.14, 0.74, 0.96);
+            : clamp(1 - Math.max(0, a - 1) * 0.16, 0.68, 0.94);
 
           const [r0, r1, r2, r3] = tile.rimColors;
           const [t0, t1, t2] = tile.titleGrad;
@@ -420,6 +358,7 @@ export const HomeWheel3D: React.FC<HomeWheel3DProps> = ({
             <button
               key={tile.id}
               type="button"
+              data-wheel-slot={isCenter ? 'center' : 'flank'}
               onClick={() => {
                 if (disabled || performance.now() < suppressClickUntilRef.current) return;
                 if (i === activeRoundedIdx && a < 0.35) {
@@ -437,12 +376,12 @@ export const HomeWheel3D: React.FC<HomeWheel3DProps> = ({
                 height: itemH,
                 marginLeft: -itemW / 2,
                 marginTop: -itemH / 2 + wheelOffsetY,
-                zIndex,
-                opacity,
+                zIndex: slot.zIndex,
+                opacity: slot.opacity,
                 transform:
                   a < 0.001
-                    ? `perspective(${localPerspectivePx}px) rotateX(2.4deg) scale(1)`
-                    : `translate3d(${(sign * xL).toFixed(2)}px, ${arcLiftY.toFixed(1)}px, 0px) perspective(${localPerspectivePx}px) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) scale(${sc.toFixed(4)})`,
+                    ? `perspective(${localPerspectivePx}px) scale(1)`
+                    : `translate3d(${slot.x.toFixed(2)}px, ${slot.y.toFixed(1)}px, ${slot.z}px) perspective(${localPerspectivePx}px) rotateX(${slot.rotX.toFixed(2)}deg) rotateY(${slot.rotY.toFixed(2)}deg) rotateZ(${slot.rotZ.toFixed(2)}deg) scale(${slot.scale.toFixed(4)})`,
                 transformOrigin: 'center center',
               }}
               className={`flex flex-col items-center justify-start text-white cursor-pointer focus-visible:outline-none will-change-transform ${
@@ -609,20 +548,19 @@ export const HomeWheel3D: React.FC<HomeWheel3DProps> = ({
         })}
       </div>
 
-      {/* Stationary Fixed 8D Crystal Subtitle Ribbon (Anchored flush to bottom edge; zero overlap with corner controls) */}
+      {/* Strictly Fixed-Size Stationary 8D Crystal Subtitle Ribbon (NEVER grows or shrinks — only text updates!) */}
       <div
         data-testid="home-wheel-fixed-pill"
         className={`pointer-events-none absolute z-30 flex items-center justify-center ${
-          portrait ? 'left-[132px] right-[50px]' : 'left-1/2 -translate-x-1/2'
+          portrait ? 'left-[54px] right-[132px]' : 'left-1/2 -translate-x-1/2 w-[380px] max-w-[calc(100vw-270px)]'
         }`}
         style={{
-          bottom: '1px',
-          maxWidth: portrait ? undefined : 'calc(100vw - 260px)',
+          bottom: '2px',
           filter: `drop-shadow(0 6px 14px rgba(0,0,0,0.58)) drop-shadow(0 0 12px ${activeTile.c1}66)`,
         }}
       >
         <div
-          className="p-[1.2px] transition-all duration-300 max-w-full"
+          className="w-full p-[1.2px] transition-colors duration-300"
           style={{
             clipPath:
               'polygon(11px 0%, calc(100% - 11px) 0%, 100% 50%, calc(100% - 11px) 100%, 11px 100%, 0% 50%)',
@@ -630,11 +568,11 @@ export const HomeWheel3D: React.FC<HomeWheel3DProps> = ({
           }}
         >
           <div
-            className="relative px-3.5 sm:px-5 py-[4px] flex items-center gap-1.5 sm:gap-2 overflow-hidden transition-all duration-300 max-w-full"
+            className="relative w-full h-[28px] sm:h-[31px] px-3.5 sm:px-5 flex items-center justify-center gap-1.5 sm:gap-2 overflow-hidden transition-colors duration-300"
             style={{
               clipPath:
                 'polygon(10px 0%, calc(100% - 10px) 0%, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0% 50%)',
-              background: `linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(15,23,42,0.38) 48%, ${activeTile.c1}2b 100%)`,
+              background: `linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(15,23,42,0.40) 48%, ${activeTile.c1}2b 100%)`,
               backdropFilter: 'blur(12px) saturate(155%)',
               WebkitBackdropFilter: 'blur(12px) saturate(155%)',
             }}
@@ -656,10 +594,10 @@ export const HomeWheel3D: React.FC<HomeWheel3DProps> = ({
               }}
             />
             <span
-              className="relative z-10 font-bold truncate leading-tight"
+              className="relative z-10 font-bold truncate leading-tight text-center"
               style={{
                 fontFamily: 'var(--font-sans)',
-                fontSize: portrait ? 10 : Math.max(10.5, Math.min(13.5, Math.round(orbSize * 0.032))),
+                fontSize: portrait ? 10 : Math.max(11, Math.min(13.5, Math.round(orbSize * 0.031))),
                 letterSpacing: '0.04em',
                 backgroundImage: `linear-gradient(90deg, #ffffff 0%, ${activeTile.titleGrad[1]} 52%, ${activeTile.titleGrad[2]} 100%)`,
                 WebkitBackgroundClip: 'text',

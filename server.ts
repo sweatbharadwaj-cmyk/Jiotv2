@@ -1034,7 +1034,7 @@ function shuffleWithSeed<T>(items: T[], seed: number): T[] {
 
 async function startServer() {
   const app = express();
-  app.use(express.json());
+  app.use(express.json({ limit: '2mb' }));
 
   // 0. Personalized YouTube-Style Unlimited Algorithm Feed (Dual-Query Interleaved + Refresh-Fresh!)
   app.get('/api/youtube/recommended', async (req, res) => {
@@ -2651,6 +2651,228 @@ async function startServer() {
       clearTimeout(connectTimer);
       if (!res.headersSent) {
         res.status(502).json({ error: 'HLS manifest proxy failed' });
+      }
+    }
+  });
+
+  // 7C. Real IPTV Xtream Codes & M3U Proxy Endpoints (SSRF-safe, Zero Fake Channels)
+  async function readResponseTextCapped(
+    upstream: globalThis.Response,
+    maxBytes: number
+  ): Promise<string | null> {
+    const contentLen = Number(upstream.headers.get('content-length') || '0');
+    if (contentLen > maxBytes) return null;
+    if (!upstream.body) {
+      const txt = await upstream.text();
+      return Buffer.byteLength(txt, 'utf8') <= maxBytes ? txt : null;
+    }
+    const reader = upstream.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        total += value.byteLength;
+        if (total > maxBytes) {
+          reader.cancel().catch(() => {});
+          return null;
+        }
+        chunks.push(value);
+      }
+    }
+    return Buffer.concat(chunks).toString('utf8');
+  }
+
+  app.post('/api/iptv/xtream', async (req, res) => {
+    const body = (req.body || {}) as {
+      server?: unknown;
+      username?: unknown;
+      password?: unknown;
+      format?: unknown;
+    };
+    const rawServer = typeof body.server === 'string' ? body.server.trim() : '';
+    const username = typeof body.username === 'string' ? body.username.trim() : '';
+    const password = typeof body.password === 'string' ? body.password.trim() : '';
+    const format: 'm3u8' | 'ts' = body.format === 'ts' ? 'ts' : 'm3u8';
+
+    if (!rawServer || !username || !password) {
+      res.status(400).json({ error: 'Server URL, username, and password are required' });
+      return;
+    }
+    if (rawServer.length > 400 || username.length > 160 || password.length > 160) {
+      res.status(400).json({ error: 'Invalid credential length' });
+      return;
+    }
+
+    let normalizedServer = rawServer.replace(/\/+$/, '').replace(/\/player_api\.php$/i, '');
+    if (!/^https?:\/\//i.test(normalizedServer)) {
+      normalizedServer = `http://${normalizedServer}`;
+    }
+
+    const serverCheck = await validateRadioUpstreamUrl(normalizedServer);
+    if (!serverCheck.ok) {
+      res.status(serverCheck.status).json({ error: serverCheck.error });
+      return;
+    }
+
+    const baseApi = `${normalizedServer}/player_api.php?username=${encodeURIComponent(
+      username
+    )}&password=${encodeURIComponent(password)}`;
+
+    const fetchXtreamJson = async (url: string, timeoutMs = 10000): Promise<unknown> => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      try {
+        const fetched = await fetchRadioUpstreamWithSafeRedirects(
+          url,
+          ctrl.signal,
+          'application/json, text/plain, */*'
+        );
+        clearTimeout(timer);
+        if (!fetched.ok || !fetched.response.ok) return null;
+        const text = await readResponseTextCapped(fetched.response, 8 * 1024 * 1024);
+        if (!text) return null;
+        return JSON.parse(text);
+      } catch {
+        clearTimeout(timer);
+        return null;
+      }
+    };
+
+    try {
+      const authPayload = (await fetchXtreamJson(baseApi, 9000)) as {
+        user_info?: { auth?: number | string; status?: string; exp_date?: string };
+        server_info?: { url?: string; port?: string; https_port?: string };
+      } | null;
+
+      if (!authPayload) {
+        res.status(502).json({ error: 'Unable to reach Xtream server. Check Server URL and try again.' });
+        return;
+      }
+      if (
+        authPayload.user_info &&
+        String(authPayload.user_info.auth ?? '1') === '0'
+      ) {
+        res.status(401).json({ error: 'Invalid Xtream username or password.' });
+        return;
+      }
+
+      const [liveCatsRaw, liveRaw, vodRaw, seriesRaw] = await Promise.all([
+        fetchXtreamJson(`${baseApi}&action=get_live_categories`, 10000),
+        fetchXtreamJson(`${baseApi}&action=get_live_streams`, 12000),
+        fetchXtreamJson(`${baseApi}&action=get_vod_streams`, 12000),
+        fetchXtreamJson(`${baseApi}&action=get_series`, 12000),
+      ]);
+
+      const catMap = new Map<string, string>();
+      if (Array.isArray(liveCatsRaw)) {
+        for (const c of liveCatsRaw) {
+          if (c && typeof c === 'object' && 'category_id' in c && 'category_name' in c) {
+            catMap.set(String((c as { category_id: unknown }).category_id), String((c as { category_name: unknown }).category_name));
+          }
+        }
+      }
+
+      const ext = format === 'ts' ? 'ts' : 'm3u8';
+      const uEnc = encodeURIComponent(username);
+      const pEnc = encodeURIComponent(password);
+
+      const live = Array.isArray(liveRaw)
+        ? liveRaw.slice(0, 400).map((item: Record<string, unknown>, idx: number) => {
+            const streamId = String(item?.stream_id ?? idx + 1);
+            const catId = item?.category_id != null ? String(item.category_id) : '';
+            return {
+              id: `xt_live_${streamId}`,
+              number: Number(item?.num) || idx + 1,
+              name: String(item?.name || `Live Channel ${idx + 1}`).trim(),
+              category: catMap.get(catId) || 'Live TV',
+              logoUrl: typeof item?.stream_icon === 'string' && item.stream_icon.startsWith('http') ? item.stream_icon : undefined,
+              streamUrl: `${normalizedServer}/live/${uEnc}/${pEnc}/${streamId}.${ext}`,
+            };
+          })
+        : [];
+
+      const movies = Array.isArray(vodRaw)
+        ? vodRaw.slice(0, 200).map((item: Record<string, unknown>, idx: number) => {
+            const streamId = String(item?.stream_id ?? idx + 1);
+            const container = typeof item?.container_extension === 'string' && item.container_extension ? item.container_extension : 'mp4';
+            return {
+              id: `xt_vod_${streamId}`,
+              number: idx + 1,
+              name: String(item?.name || `Movie ${idx + 1}`).trim(),
+              category: 'Movies',
+              logoUrl: typeof item?.stream_icon === 'string' && item.stream_icon.startsWith('http') ? item.stream_icon : undefined,
+              streamUrl: `${normalizedServer}/movie/${uEnc}/${pEnc}/${streamId}.${container}`,
+            };
+          })
+        : [];
+
+      const series = Array.isArray(seriesRaw)
+        ? seriesRaw.slice(0, 150).map((item: Record<string, unknown>, idx: number) => {
+            const seriesId = String(item?.series_id ?? idx + 1);
+            return {
+              id: `xt_ser_${seriesId}`,
+              number: idx + 1,
+              name: String(item?.name || `Series ${idx + 1}`).trim(),
+              category: 'Series',
+              logoUrl: typeof item?.cover === 'string' && item.cover.startsWith('http') ? item.cover : undefined,
+              streamUrl: `${normalizedServer}/series/${uEnc}/${pEnc}/${seriesId}.${ext}`,
+            };
+          })
+        : [];
+
+      res.json({
+        accountInfo: {
+          status: authPayload.user_info?.status || 'Active',
+          expDate: authPayload.user_info?.exp_date || null,
+        },
+        live,
+        movies,
+        series,
+      });
+    } catch {
+      if (!res.headersSent) {
+        res.status(502).json({ error: 'Xtream portal request failed' });
+      }
+    }
+  });
+
+  app.post('/api/iptv/m3u', async (req, res) => {
+    const body = (req.body || {}) as { url?: unknown };
+    const rawUrl = typeof body.url === 'string' ? body.url.trim() : '';
+    if (!rawUrl || rawUrl.length > 1000) {
+      res.status(400).json({ error: 'Valid M3U URL is required' });
+      return;
+    }
+
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 12000);
+    try {
+      const fetched = await fetchRadioUpstreamWithSafeRedirects(
+        rawUrl,
+        ctrl.signal,
+        'application/vnd.apple.mpegurl, audio/x-mpegurl, text/plain, */*'
+      );
+      clearTimeout(timer);
+      if (!fetched.ok) {
+        res.status(fetched.status).json({ error: fetched.error });
+        return;
+      }
+      if (!fetched.response.ok) {
+        res.status(502).json({ error: 'M3U playlist server returned an error' });
+        return;
+      }
+      const text = await readResponseTextCapped(fetched.response, 8 * 1024 * 1024);
+      if (!text) {
+        res.status(413).json({ error: 'M3U playlist is empty or exceeds the 8MB limit' });
+        return;
+      }
+      res.json({ text });
+    } catch {
+      clearTimeout(timer);
+      if (!res.headersSent) {
+        res.status(502).json({ error: 'Unable to download M3U playlist from that URL' });
       }
     }
   });

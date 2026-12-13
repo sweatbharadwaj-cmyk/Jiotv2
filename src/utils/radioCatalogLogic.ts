@@ -21,10 +21,16 @@ export const RADIO_CATEGORY_TABS: RadioCategoryMeta[] = [
     description: 'Official Akashvani · Vividh Bharati · FM Gold · FM Rainbow · Regional',
   },
   {
+    id: 'Bhakti',
+    label: 'Bhakti & Devotional',
+    shortLabel: 'Bhakti',
+    description: 'Bhajans · Aarti · Aastha · SVBC TTD · Hanuman & Krishna Devotional',
+  },
+  {
     id: 'IndiaFM',
     label: 'India FM & Music',
     shortLabel: 'India FM',
-    description: 'Mirchi · Bollywood · Retro 90s · Punjabi · Bhojpuri · Bhakti · Ghazal',
+    description: 'Mirchi · Bollywood · Retro 90s · Punjabi · Haryanvi · Ghazal',
   },
   {
     id: 'MusicTV',

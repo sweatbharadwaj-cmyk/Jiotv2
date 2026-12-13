@@ -11,10 +11,10 @@ import {
   toUnifiedRadioHubStation,
 } from './radioCatalogLogic';
 
-test('RADIO_STATIONS catalog has unique IDs, valid stream URLs, and all 6 unified categories', () => {
+test('RADIO_STATIONS catalog has unique IDs, valid stream URLs, and all 7 unified categories including Bhakti', () => {
   assert.ok(RADIO_STATIONS.length >= 100, `Expected >= 100 verified stations, got ${RADIO_STATIONS.length}`);
   const ids = new Set<string>();
-  const expectedCategories: RadioCategory[] = ['AIR', 'IndiaFM', 'MusicTV', 'News', 'Sports', 'World'];
+  const expectedCategories: RadioCategory[] = ['AIR', 'Bhakti', 'IndiaFM', 'MusicTV', 'News', 'Sports', 'World'];
 
   for (const st of RADIO_STATIONS) {
     assert.ok(st.id.trim().length > 0, 'Station id must be non-empty');
@@ -26,11 +26,12 @@ test('RADIO_STATIONS catalog has unique IDs, valid stream URLs, and all 6 unifie
 
   for (const cat of expectedCategories) {
     const count = RADIO_STATIONS.filter((s) => s.language === cat).length;
-    assert.ok(count >= 10, `Expected >= 10 stations in category ${cat}, got ${count}`);
+    const minCount = cat === 'Bhakti' ? 7 : 10;
+    assert.ok(count >= minCount, `Expected >= ${minCount} stations in category ${cat}, got ${count}`);
   }
 });
 
-test('Radio catalog includes requested GitHub Music TV, TV News sub-regions, and Indian Cricket Sports channels', () => {
+test('Radio catalog includes Bhakti, GitHub Music TV, TV News sub-regions, and Indian Cricket Sports channels', () => {
   const names = RADIO_STATIONS.map((s) => s.name.toLowerCase());
   assert.ok(names.some((n) => n.includes('9xm')), 'Missing 9XM Music TV');
   assert.ok(names.some((n) => n.includes('9x jalwa')), 'Missing 9X Jalwa Music TV');
@@ -38,6 +39,11 @@ test('Radio catalog includes requested GitHub Music TV, TV News sub-regions, and
   assert.ok(names.some((n) => n.includes('star sports khel')), 'Missing Star Sports Khel');
   assert.ok(names.some((n) => n.includes('dd sports')), 'Missing DD Sports');
   assert.ok(names.some((n) => n.includes('willow') || n.includes('cricket gold')), 'Missing Indian Cricket audio feed');
+  assert.ok(names.some((n) => n.includes('bhakti') || n.includes('aastha')), 'Missing Bhakti devotional stations');
+
+  const bhaktiSubs = getSubFiltersForCategory(RADIO_STATIONS, 'Bhakti');
+  assert.ok(bhaktiSubs.includes('Bhajan & Aarti'), `Missing Bhajan & Aarti sub-filter: ${bhaktiSubs.join(', ')}`);
+  assert.ok(bhaktiSubs.includes('Devotional TV Audio'), `Missing Devotional TV Audio sub-filter: ${bhaktiSubs.join(', ')}`);
 
   const newsSubs = getSubFiltersForCategory(RADIO_STATIONS, 'News');
   assert.ok(newsSubs.includes('Hindi News'), `Missing Hindi News sub-filter: ${newsSubs.join(', ')}`);

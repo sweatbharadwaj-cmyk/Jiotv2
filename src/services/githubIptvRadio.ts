@@ -40,6 +40,9 @@ const SPORTS_KEYWORDS =
 const NEWS_KEYWORDS =
   /news|tak|samachar|abp|ndtv|republic|wion|cnn|bbc|al jazeera|dw |sky news|tv9|india tv|zee news|bharat|polimer|asianet|majha|ananda|dd news|cnbc|times now|mirror now/i;
 
+const BHAKTI_KEYWORDS =
+  /bhakti|aastha|sanskar|satsang|hare krsna|iskcon|bhajan|aarti|devotional|spiritual|vedic|sharnam|shradha|shraddha|svbc|ttd|darshan|ramayan|hanuman|shiv|krishna|sai baba|gurbani|shabad|mh1 shraddha/i;
+
 export function parseGithubM3u(
   text: string,
   sourceHint: 'india' | 'hindi' | 'music' | 'sports' | 'news' | 'custom',
@@ -90,7 +93,11 @@ export function parseGithubM3u(
         /news/i.test(pendingGroup) ||
         NEWS_KEYWORDS.test(combined);
 
-      const shouldInclude = sourceHint === 'custom' || isMusic || isSports || isNews;
+      const isBhakti =
+        /religious|spiritual|devotional/i.test(pendingGroup) ||
+        BHAKTI_KEYWORDS.test(combined);
+
+      const shouldInclude = sourceHint === 'custom' || isMusic || isSports || isNews || isBhakti;
 
       if (shouldInclude && normKey && !seenNames.has(normKey)) {
         seenNames.add(normKey);
@@ -98,7 +105,10 @@ export function parseGithubM3u(
         let category: RadioCategory = 'MusicTV';
         let subRegion: string | undefined;
 
-        if (isSports && !isMusic) {
+        if (isBhakti) {
+          category = 'Bhakti';
+          subRegion = 'Devotional TV Audio';
+        } else if (isSports && !isMusic) {
           category = 'Sports';
           if (/dd sport|kabaddi|india|hindi|cricket|star sport|sony sport|sony ten|t sport|ptv|willow|khel/i.test(combined)) {
             subRegion = 'India & Cricket';
@@ -154,6 +164,8 @@ export function parseGithubM3u(
               ? 'SPORTS'
               : category === 'News'
               ? 'NEWS'
+              : category === 'Bhakti'
+              ? 'BHAKTI'
               : category === 'AIR'
               ? 'AIR'
               : 'MUSIC TV',

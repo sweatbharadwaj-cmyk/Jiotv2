@@ -255,6 +255,16 @@ export function App() {
     [showToast]
   );
 
+  // Auto-sync live GitHub iptv-org audio-only channels (Hindi/English/Regional Music, News, Sports) on launch
+  const githubAutoSyncedRef = useRef(false);
+  useEffect(() => {
+    if (githubAutoSyncedRef.current) return;
+    if (prefs.extended.githubM3uAutoSync !== false) {
+      githubAutoSyncedRef.current = true;
+      void handleSyncGithubM3u(true);
+    }
+  }, [prefs.extended.githubM3uAutoSync, handleSyncGithubM3u]);
+
   // Import custom GitHub M3U URL or pasted #EXTINF text straight into Audio-Only Radio & S.Music
   const handleImportCustomM3u = useCallback(
     async (input: string) => {
@@ -649,14 +659,38 @@ export function App() {
 
           <div
             style={{
-              paddingLeft: 'calc(env(safe-area-inset-left, 0px) + 8px)',
-              paddingRight: 'calc(env(safe-area-inset-right, 0px) + 4px)',
+              paddingLeft: 'calc(env(safe-area-inset-left, 0px) + 6px)',
+              paddingRight: 'calc(env(safe-area-inset-right, 0px) + 8px)',
               paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 4px)',
             }}
             className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex items-end justify-between"
           >
+            {/* LEFT CORNER: 100% Pure Circular Round Crystal Command Menu Orb */}
+            <button
+              type="button"
+              data-testid="home-menu-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                setSettingsOpen(true);
+              }}
+              aria-label="Open Menu & Settings"
+              style={{
+                background:
+                  'linear-gradient(145deg, rgba(15,23,42,0.68) 0%, rgba(30,41,59,0.56) 52%, rgba(88,28,135,0.62) 100%)',
+                borderColor: 'rgba(224, 242, 254, 0.90)',
+                boxShadow: `0 12px 28px -6px rgba(0,0,0,0.55), 0 0 22px -4px ${centeredTile.c1}aa, inset 0 2px 3px rgba(255,255,255,0.92), inset 0 -2px 5px rgba(0,0,0,0.42)`,
+              }}
+              className="pointer-events-auto crystal-orb relative w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center text-white hover:scale-105 active:scale-95 cursor-pointer transition-all"
+            >
+              <LuxuryMenuCommandIcon size={20} />
+            </button>
+
+            {/* RIGHT CORNER: Music Mini Controls (Prev · Play/Pause · Next) */}
             {(prefs.widgets.showMusicMini ?? true) ? (
-              <div className="pointer-events-auto flex items-center gap-1.5 pb-0.5">
+              <div
+                data-testid="home-music-controls"
+                className="pointer-events-auto flex items-center gap-1.5 pb-0.5"
+              >
                 <button
                   type="button"
                   onClick={() => (activeYtVideo ? handleStepYtQueue(-1) : handleStepStation(-1))}
@@ -708,7 +742,6 @@ export function App() {
                   }}
                   className="crystal-orb relative w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center text-white active:scale-90 cursor-pointer"
                 >
-                  {/* Animated subtle outer pulse ring while audio is live */}
                   {isHeroPlaying && (
                     <span
                       aria-hidden="true"
@@ -716,7 +749,6 @@ export function App() {
                     />
                   )}
 
-                  {/* Full-Orb Radiant Music Artwork Filling the Entire Round Disc (Background Layer) */}
                   <svg
                     aria-hidden="true"
                     viewBox="0 0 64 64"
@@ -745,7 +777,6 @@ export function App() {
                     <ellipse cx="41.5" cy="40" rx="6.5" ry="4.8" transform="rotate(-18 41.5 40)" fill="rgba(255,255,255,0.34)" />
                   </svg>
 
-                  {/* Super-Crisp High-Contrast Play / Pause Symbol Cleanly in FRONT */}
                   <span
                     className={`relative z-10 w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center ${
                       isAudioBuffering ? 'animate-pulse' : ''
@@ -781,25 +812,6 @@ export function App() {
             ) : (
               <div />
             )}
-
-            {/* 100% Pure Circular Round Crystal Command Menu Orb */}
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setSettingsOpen(true);
-              }}
-              aria-label="Open Menu & Settings"
-              style={{
-                background:
-                  'linear-gradient(145deg, rgba(15,23,42,0.68) 0%, rgba(30,41,59,0.56) 52%, rgba(88,28,135,0.62) 100%)',
-                borderColor: 'rgba(224, 242, 254, 0.90)',
-                boxShadow: `0 12px 28px -6px rgba(0,0,0,0.55), 0 0 22px -4px ${centeredTile.c1}aa, inset 0 2px 3px rgba(255,255,255,0.92), inset 0 -2px 5px rgba(0,0,0,0.42)`,
-              }}
-              className="pointer-events-auto crystal-orb relative w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center text-white hover:scale-105 active:scale-95 cursor-pointer transition-all"
-            >
-              <LuxuryMenuCommandIcon size={20} />
-            </button>
           </div>
         </div>
       ) : mode === 'YTTV' ? (
@@ -825,6 +837,21 @@ export function App() {
           mode={mode}
           portrait={isPortrait}
           accent={accent}
+          topWidgetsNode={
+            (prefs.widgets.showTopBar ?? true) ? (
+              <TopWidgetsBar
+                accent={accent}
+                compact={isCompact}
+                portrait={isPortrait}
+                prefs={prefs.widgets}
+                weatherMode={prefs.extended.weatherMode}
+                onWeatherModeChange={(idx) =>
+                  setPrefs((p) => ({ ...p, extended: { ...p.extended, weatherMode: idx } }))
+                }
+                onToast={showToast}
+              />
+            ) : null
+          }
           allRadioStations={allRadioStations}
           activeStation={activeStation}
           isRadioPlaying={radioPlaying}

@@ -4,13 +4,20 @@ import {
   browserLocalPersistence,
   browserSessionPersistence,
   getAuth,
+  getRedirectResult,
   inMemoryPersistence,
   setPersistence,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
+  type UserCredential,
 } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../../firebase-applet-config.json';
+import {
+  signInWithGoogleYouTube,
+  signOutGoogleYouTube,
+} from '../../services/googleYouTubeAuth';
 
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 const firestoreDatabaseId = (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId;
@@ -18,6 +25,9 @@ export const db = firestoreDatabaseId ? getFirestore(app, firestoreDatabaseId) :
 export const auth = getAuth(app);
 
 export const googleProvider = new GoogleAuthProvider();
+googleProvider.addScope('https://www.googleapis.com/auth/youtube.readonly');
+googleProvider.addScope('profile');
+googleProvider.addScope('email');
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 let persistenceReadyPromise: Promise<void> | null = null;
@@ -94,13 +104,96 @@ export async function testConnection() {
   }
 }
 
-export async function signInWithGoogleAccount() {
+export interface RealGoogleSignInOutcome {
+  uid: string;
+  name: string;
+  email: string;
+  photoURL?: string;
+  accessToken: string | null;
+  source: 'firebase' | 'google-oauth';
+  redirecting?: boolean;
+}
+
+export function extractGoogleAccessToken(cred: UserCredential | null): string | null {
+  if (!cred) return null;
+  const oauth = GoogleAuthProvider.credentialFromResult(cred);
+  return oauth?.accessToken ?? null;
+}
+
+export async function checkGoogleRedirectSignIn(): Promise<RealGoogleSignInOutcome | null> {
+  try {
+    await ensureAuthPersistence();
+    const res = await getRedirectResult(auth);
+    if (!res?.user) return null;
+    return {
+      uid: res.user.uid,
+      name: res.user.displayName || 'Google User',
+      email: res.user.email || '',
+      photoURL: res.user.photoURL || undefined,
+      accessToken: extractGoogleAccessToken(res),
+      source: 'firebase',
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 100% Real Google Account + YouTube Sign-In:
+ * 1. Tries Firebase Auth Google OAuth popup (with youtube.readonly scope)
+ * 2. If browser blocks popup -> initiates real Google OAuth redirect flow
+ * 3. If host domain isn't listed in Firebase Authorized Domains -> falls back to real Google Identity Services OAuth
+ * Zero fake or simulated login.
+ */
+export async function signInWithGoogleAccount(): Promise<RealGoogleSignInOutcome> {
   await ensureAuthPersistence();
-  return signInWithPopup(auth, googleProvider);
+  try {
+    const cred = await signInWithPopup(auth, googleProvider);
+    return {
+      uid: cred.user.uid,
+      name: cred.user.displayName || 'Google User',
+      email: cred.user.email || '',
+      photoURL: cred.user.photoURL || undefined,
+      accessToken: extractGoogleAccessToken(cred),
+      source: 'firebase',
+    };
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code || '')
+        : '';
+
+    if (code === 'auth/popup-blocked') {
+      await signInWithRedirect(auth, googleProvider);
+      return {
+        uid: '',
+        name: '',
+        email: '',
+        accessToken: null,
+        source: 'firebase',
+        redirecting: true,
+      };
+    }
+
+    if (code === 'auth/unauthorized-domain' || code === 'auth/operation-not-supported-in-this-environment') {
+      // Fall back to real Google Identity Services OAuth (official Google Sign-In)
+      const gisRes = await signInWithGoogleYouTube();
+      return {
+        uid: gisRes.profile.uid,
+        name: gisRes.profile.displayName,
+        email: gisRes.profile.email,
+        photoURL: gisRes.profile.photoURL || undefined,
+        accessToken: gisRes.accessToken,
+        source: 'google-oauth',
+      };
+    }
+
+    throw err;
+  }
 }
 
 export async function signOutGoogleAccount() {
-  return signOut(auth);
+  await Promise.allSettled([signOut(auth), signOutGoogleYouTube()]);
 }
 
 export function formatGoogleAuthError(err: unknown): string {
@@ -111,18 +204,18 @@ export function formatGoogleAuthError(err: unknown): string {
   const msg = err instanceof Error ? err.message : String(err || '');
 
   if (code === 'auth/popup-blocked' || msg.includes('popup-blocked')) {
-    return 'Browser blocked the Google Sign-In popup. Allow popups for this app or open the app directly in Chrome/Safari and tap Sign in with Google again.';
+    return 'Browser blocked the Google Sign-In popup. Redirecting to Google Sign-In or allow popups for this site.';
   }
   if (
     code === 'auth/popup-closed-by-user' ||
     code === 'auth/cancelled-popup-request' ||
     msg.includes('popup-closed-by-user')
   ) {
-    return 'Google Sign-In popup closed before completing. Tap Sign in with Google again or continue in Guest Mode.';
+    return 'Google Sign-In window closed before finishing. Tap Sign in with Google again to continue.';
   }
   if (code === 'auth/unauthorized-domain' || msg.includes('unauthorized-domain')) {
     const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
-    return `Domain "${host}" is not yet authorized in Firebase Auth. Open from the main app URL or add this domain in Firebase Console -> Authentication -> Settings -> Authorized domains.`;
+    return `Domain "${host}" needs authorization in Firebase Console -> Authentication -> Authorized domains, or open from the published app URL.`;
   }
   if (code === 'auth/operation-not-allowed') {
     return 'Google Sign-In provider is not enabled yet in Firebase Console -> Authentication -> Sign-in method.';
@@ -131,7 +224,7 @@ export function formatGoogleAuthError(err: unknown): string {
     return 'Network error while connecting to Google Sign-In. Check your internet connection and retry.';
   }
   if (code) {
-    return `Google Sign-In could not finish (${code}). Please retry or open in a full browser tab.`;
+    return `Google Sign-In could not finish (${code}). Please retry in a standard browser tab.`;
   }
-  return 'Could not complete Google Sign-In right now. Please allow popups and try again.';
+  return msg || 'Could not complete Google Sign-In right now. Please allow popups and try again.';
 }

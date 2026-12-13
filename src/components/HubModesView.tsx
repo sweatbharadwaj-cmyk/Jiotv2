@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Check,
+  ChevronDown,
   ChevronLeft,
   Disc3,
   Film,
@@ -8,6 +10,7 @@ import {
   Grid2x2,
   Heart,
   Home,
+  Layers,
   LogOut,
   Music,
   Orbit,
@@ -91,6 +94,7 @@ interface HubModesViewProps {
   onGoogleSignIn: () => void;
   onGoogleSignOut: () => void;
   backLabel?: string;
+  topWidgetsNode?: React.ReactNode;
   onBackHome: () => void;
   onOpenSettings: () => void;
   onToast: (msg: string) => void;
@@ -247,6 +251,7 @@ export const HubModesView: React.FC<HubModesViewProps> = ({
   onGoogleSignIn,
   onGoogleSignOut,
   backLabel,
+  topWidgetsNode,
   onBackHome,
   onOpenSettings,
   onToast,
@@ -311,6 +316,8 @@ export const HubModesView: React.FC<HubModesViewProps> = ({
   });
   const [radioWheelIdx, setRadioWheelIdx] = useState(0);
   const [radioMenuOpen, setRadioMenuOpen] = useState(false);
+  const [radioWheelCatOpen, setRadioWheelCatOpen] = useState(false);
+  const [radioWheelSearchOpen, setRadioWheelSearchOpen] = useState(false);
   const [radioCosmosBg, setRadioCosmosBg] = useState(false);
 
   // Reset open sub-platform views & corner drawers cleanly when switching top-level hub modes
@@ -1498,6 +1505,16 @@ export const HubModesView: React.FC<HubModesViewProps> = ({
   if (mode === 'RADIO') {
     const stationPool = allRadioStations.length > 0 ? allRadioStations : RADIO_STATIONS;
     const subFilters = getSubFiltersForCategory(stationPool, radioCategory);
+    const categoryCounts: Record<string, number> = { All: stationPool.length };
+    const categorySubFiltersMap: Record<string, string[]> = { All: ['All'] };
+    for (const tab of RADIO_CATEGORY_TABS) {
+      if (tab.id !== 'All') {
+        categoryCounts[tab.id] = stationPool.filter((s) => s.language === tab.id).length;
+        categorySubFiltersMap[tab.id] = getSubFiltersForCategory(stationPool, tab.id);
+      }
+    }
+    const activeCatMeta =
+      RADIO_CATEGORY_TABS.find((t) => t.id === radioCategory) || RADIO_CATEGORY_TABS[0];
     const filteredStations = filterRadioStations(stationPool, {
       category: radioCategory,
       subFilter: radioSubFilter,
@@ -1594,6 +1611,8 @@ export const HubModesView: React.FC<HubModesViewProps> = ({
                 favoriteIds={radioFavSet}
                 subFilters={subFilters}
                 selectedSubFilter={radioSubFilter}
+                categorySubFiltersMap={categorySubFiltersMap}
+                categoryCounts={categoryCounts}
                 onSelectSubFilter={(sub) => {
                   setRadioSubFilter(sub);
                   setRadioWheelIdx(0);
@@ -1677,72 +1696,210 @@ export const HubModesView: React.FC<HubModesViewProps> = ({
           <div className="w-full h-full flex flex-col overflow-hidden text-white relative">
             {radioCosmosBg && <CosmosVisualizerCanvas playing={isRadioPlaying} />}
 
-            {/* Top Bar for 360° Radio Wheel */}
-            <div className="pointer-events-none flex absolute top-[calc(env(safe-area-inset-top,0px)+8px)] inset-x-0 px-[calc(env(safe-area-inset-left,0px)+8px)] z-30 items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={onBackHome}
-                className="pointer-events-auto crystal-home-pill h-9 sm:h-10 px-3 sm:px-3.5 rounded-full flex items-center gap-1.5 text-xs font-black text-white cursor-pointer active:scale-95 shrink-0"
-              >
-                <ChevronLeft className="w-3.5 h-3.5 -ml-0.5 opacity-90" />
-                <Home className="w-3.5 h-3.5" />
-                <span>{backLabel || 'Back'}</span>
-              </button>
+            {/* Clean Non-Overlapping Top Header for 360° Radio Wheel */}
+            <header
+              data-testid="radio-wheel-header"
+              className="relative z-30 shrink-0 px-2.5 sm:px-4 pt-[max(8px,env(safe-area-inset-top,0px))] pb-1.5 flex flex-col gap-2"
+            >
+              <div className="flex items-center justify-between gap-2 min-w-0">
+                <button
+                  type="button"
+                  onClick={onBackHome}
+                  className="crystal-home-pill h-9 sm:h-10 px-3 sm:px-3.5 rounded-full flex items-center gap-1.5 text-xs font-black text-white cursor-pointer active:scale-95 shrink-0"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5 -ml-0.5 opacity-90" />
+                  <Home className="w-3.5 h-3.5" />
+                  <span>{backLabel || 'Back'}</span>
+                </button>
 
-              <div className="pointer-events-auto flex items-center gap-1 overflow-x-auto no-scrollbar max-w-full py-0.5">
-                {RADIO_CATEGORY_TABS.map((tab) => {
-                  const active = radioCategory === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => {
-                        setRadioCategory(tab.id);
-                        setRadioSubFilter('All');
-                        setRadioWheelIdx(0);
-                      }}
-                      className={`h-8 px-3 rounded-full text-[11px] font-black cursor-pointer shrink-0 border transition ${
-                        active
-                          ? 'bg-white/28 border-white text-white shadow'
-                          : 'bg-black/28 hover:bg-white/18 border-white/25 text-white/85'
-                      }`}
-                    >
-                      {tab.shortLabel}
-                    </button>
-                  );
-                })}
+                {/* Single Polished Crystal Categories Pill Button */}
+                <button
+                  type="button"
+                  data-testid="radio-wheel-category-btn"
+                  onClick={() => setRadioWheelCatOpen(true)}
+                  className="crystal-home-pill h-9 sm:h-10 px-3.5 rounded-full flex items-center gap-2 text-xs font-black text-white cursor-pointer active:scale-95 min-w-0 max-w-[52vw] sm:max-w-[320px]"
+                >
+                  <Layers className="w-3.5 h-3.5 text-amber-200 shrink-0" />
+                  <span className="truncate">
+                    {activeCatMeta.shortLabel}
+                    {radioSubFilter !== 'All' ? ` · ${radioSubFilter}` : ''}
+                  </span>
+                  <ChevronDown className="w-3.5 h-3.5 opacity-85 shrink-0" />
+                </button>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    data-testid="radio-wheel-search-toggle"
+                    onClick={() => setRadioWheelSearchOpen((v) => !v)}
+                    aria-label="Toggle radio wheel search"
+                    className={`crystal-home-pill w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-white cursor-pointer active:scale-95 ${
+                      radioWheelSearchOpen || search.trim() ? 'ring-2 ring-amber-300/80' : ''
+                    }`}
+                  >
+                    {radioWheelSearchOpen ? <X className="w-4 h-4" /> : <Search className="w-4 h-4 text-cyan-200" />}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setRadioViewMode('studio')}
+                    aria-label="Switch to Radio Studio view"
+                    className="crystal-home-pill h-9 sm:h-10 px-3 rounded-full flex items-center gap-1.5 text-xs font-black text-white cursor-pointer shrink-0"
+                  >
+                    <Radio className="w-3.5 h-3.5 text-pink-200" />
+                    <span className="hidden sm:inline">Studio</span>
+                  </button>
+                </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setRadioViewMode('studio')}
-                aria-label="Switch to Radio Studio view"
-                className="pointer-events-auto crystal-home-pill h-9 px-3 rounded-full flex items-center gap-1.5 text-xs font-black text-white cursor-pointer shrink-0"
-              >
-                <Radio className="w-3.5 h-3.5 text-pink-200" />
-                <span className="hidden sm:inline">Studio</span>
-              </button>
+              {(radioWheelSearchOpen || Boolean(search.trim())) && (
+                <div className="crystal-glass rounded-full px-3.5 py-1.5 flex items-center gap-2 max-w-md w-full mx-auto">
+                  <Search className="w-4 h-4 text-amber-200 shrink-0" />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(e) => {
+                      setSearch(e.target.value);
+                      setRadioWheelIdx(0);
+                    }}
+                    placeholder="Search AIR, Bhakti, 9XM, Aaj Tak, Sports…"
+                    aria-label="Search 360 radio wheel"
+                    className="w-full bg-transparent text-xs sm:text-sm font-bold text-white placeholder:text-white/60 focus:outline-none"
+                  />
+                  {search && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearch('');
+                        setRadioWheelIdx(0);
+                      }}
+                      aria-label="Clear search"
+                      className="text-white/80 hover:text-white cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              )}
+            </header>
+
+            {/* Dedicated Wheel Stage Container (Zero Overlap with Top Header) */}
+            <div className="relative flex-1 min-h-0 flex flex-col">
+              <PlatformWheel3D
+                items={radioHubItems}
+                variant="radio"
+                selectedIndex={safeRadioIdx}
+                onSelect={setRadioWheelIdx}
+                onLaunch={(item) => {
+                  const target = filteredStations.find((s) => s.id === item.id);
+                  if (!target) return;
+                  if (activeStation.id === target.id && isRadioPlaying) {
+                    onToggleRadioPlay();
+                    onToast(`Paused ${target.name}`);
+                  } else {
+                    onSelectStation(target);
+                    onToast(`Audio Live · ${target.name}`);
+                  }
+                }}
+                portrait={portrait}
+                disabled={radioMenuOpen || radioWheelCatOpen}
+              />
             </div>
 
-            <PlatformWheel3D
-              items={radioHubItems}
-              variant="radio"
-              selectedIndex={safeRadioIdx}
-              onSelect={setRadioWheelIdx}
-              onLaunch={(item) => {
-                const target = filteredStations.find((s) => s.id === item.id);
-                if (!target) return;
-                if (activeStation.id === target.id && isRadioPlaying) {
-                  onToggleRadioPlay();
-                  onToast(`Paused ${target.name}`);
-                } else {
-                  onSelectStation(target);
-                  onToast(`Audio Live · ${target.name}`);
-                }
-              }}
-              portrait={portrait}
-              disabled={radioMenuOpen}
-            />
+            {/* 360° Radio Wheel Polished Category & Sub-Category Picker Modal */}
+            {radioWheelCatOpen && (
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="360 Radio Categories"
+                data-testid="radio-wheel-category-modal"
+                className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-md"
+                onClick={() => setRadioWheelCatOpen(false)}
+              >
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="menu-glass-shell w-full max-w-md rounded-[28px] p-5 text-white max-h-[82vh] overflow-y-auto crystal-scroll space-y-4 border border-white/30"
+                >
+                  <div className="flex items-center justify-between pb-2.5 border-b border-white/20">
+                    <div className="text-sm font-black uppercase tracking-wider text-amber-200">
+                      Select Radio Category
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setRadioWheelCatOpen(false)}
+                      aria-label="Close radio categories"
+                      className="crystal-orb w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    {RADIO_CATEGORY_TABS.map((tab) => {
+                      const active = radioCategory === tab.id;
+                      const cnt = categoryCounts[tab.id] ?? 0;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => {
+                            setRadioCategory(tab.id);
+                            setRadioSubFilter('All');
+                            setRadioWheelIdx(0);
+                            const subs = categorySubFiltersMap[tab.id] || [];
+                            if (subs.length <= 1) setRadioWheelCatOpen(false);
+                          }}
+                          className={`rounded-2xl px-3 py-2.5 flex items-center justify-between gap-2 text-left border transition cursor-pointer ${
+                            active
+                              ? 'bg-gradient-to-r from-amber-400 to-orange-500 border-white text-slate-950 shadow'
+                              : 'bg-white/10 hover:bg-white/20 border-white/20 text-white'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-black truncate">{tab.shortLabel}</div>
+                            <div className={`text-[10px] font-bold ${active ? 'text-slate-900/80' : 'text-white/65'}`}>
+                              {cnt} ch
+                            </div>
+                          </div>
+                          {active && <Check className="w-4 h-4 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {subFilters.length > 1 && (
+                    <div className="pt-2 border-t border-white/20 space-y-2">
+                      <div className="text-[11px] font-black uppercase tracking-wider text-cyan-200">
+                        Sub-Categories
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {subFilters.map((sub) => {
+                          const active = radioSubFilter === sub;
+                          return (
+                            <button
+                              key={sub}
+                              type="button"
+                              onClick={() => {
+                                setRadioSubFilter(sub);
+                                setRadioWheelIdx(0);
+                                setRadioWheelCatOpen(false);
+                              }}
+                              className={`h-8 px-3 rounded-full text-xs font-black border cursor-pointer ${
+                                active
+                                  ? 'bg-cyan-400 text-slate-950 border-white'
+                                  : 'bg-white/12 hover:bg-white/22 text-white border-white/25'
+                              }`}
+                            >
+                              {sub}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Floating Round Controls + Steady Volume Slider */}
             <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 pl-[max(8px,env(safe-area-inset-left,0px))] pr-[max(8px,env(safe-area-inset-right,0px))] pb-[max(6px,env(safe-area-inset-bottom,0px))] flex items-end justify-between gap-2">
@@ -2180,45 +2337,54 @@ export const HubModesView: React.FC<HubModesViewProps> = ({
       >
         {musicTab === 'wheel' ? (
           <>
-            {/* Always-Visible Top-Left Back/Home Button */}
-            <div className="pointer-events-none flex absolute top-[calc(env(safe-area-inset-top,0px)+8px)] left-[calc(env(safe-area-inset-left,0px)+8px)] z-30">
-              <button
-                type="button"
-                onClick={onBackHome}
-                className="pointer-events-auto crystal-home-pill h-9 sm:h-10 px-3 sm:px-3.5 rounded-full flex items-center gap-1.5 text-xs font-black text-white cursor-pointer active:scale-95"
-              >
-                <ChevronLeft className="w-3.5 h-3.5 -ml-0.5 opacity-90" />
-                <Home className="w-3.5 h-3.5" />
-                <span>Back</span>
-              </button>
-            </div>
+            {/* Same Home Top Widgets (Festivals, Cricket/Sports, Enlarged Crystal Clock, Weather, Stats) */}
+            {topWidgetsNode && (
+              <div data-testid="smusic-top-widgets" className="relative z-30 shrink-0">
+                {topWidgetsNode}
+              </div>
+            )}
 
-            {/* Full-Viewport 360° Online Music OTT + GitHub Music TV Audio Wheel */}
-            <PlatformWheel3D
-              items={filteredApps}
-              variant="music"
-              selectedIndex={safeMusicIdx}
-              onSelect={setMusicWheelIdx}
-              onLaunch={(app) => {
-                if (app.isAudioChannel) {
-                  const targetStation = stationPool.find((s) => s.id === app.id);
-                  if (targetStation) {
-                    if (activeStation.id === targetStation.id && isRadioPlaying) {
-                      onToggleRadioPlay();
-                      onToast(`Paused ${targetStation.name}`);
-                    } else {
-                      onSelectStation(targetStation);
-                      onToast(`Audio Mode · ${targetStation.name}`);
+            {/* Dedicated Wheel Stage with Non-Overlapping Top-Left Back Pill */}
+            <div className="relative flex-1 min-h-0 flex flex-col">
+              <div className="pointer-events-none flex absolute top-2 left-[max(8px,env(safe-area-inset-left,0px))] z-30">
+                <button
+                  type="button"
+                  onClick={onBackHome}
+                  className="pointer-events-auto crystal-home-pill h-9 px-3.5 rounded-full flex items-center gap-1.5 text-xs font-black text-white cursor-pointer active:scale-95"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5 -ml-0.5 opacity-90" />
+                  <Home className="w-3.5 h-3.5" />
+                  <span>Back</span>
+                </button>
+              </div>
+
+              {/* Full-Viewport 360° Online Music OTT + GitHub Music TV Audio Wheel */}
+              <PlatformWheel3D
+                items={filteredApps}
+                variant="music"
+                selectedIndex={safeMusicIdx}
+                onSelect={setMusicWheelIdx}
+                onLaunch={(app) => {
+                  if (app.isAudioChannel) {
+                    const targetStation = stationPool.find((s) => s.id === app.id);
+                    if (targetStation) {
+                      if (activeStation.id === targetStation.id && isRadioPlaying) {
+                        onToggleRadioPlay();
+                        onToast(`Paused ${targetStation.name}`);
+                      } else {
+                        onSelectStation(targetStation);
+                        onToast(`Audio Mode · ${targetStation.name}`);
+                      }
+                      return;
                     }
-                    return;
                   }
-                }
-                setActiveMusicApp(app);
-                onToast(`${app.name} ready`);
-              }}
-              portrait={portrait}
-              disabled={musicMenuOpen}
-            />
+                  setActiveMusicApp(app);
+                  onToast(`${app.name} Desktop Web ready`);
+                }}
+                portrait={portrait}
+                disabled={musicMenuOpen}
+              />
+            </div>
 
             {/* Bottom Controls: Audio Transport Orbs (when GitHub Music TV or Radio is active) + Corner Gear */}
             <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 pl-[max(8px,env(safe-area-inset-left,0px))] pr-[max(4px,env(safe-area-inset-right,0px))] pb-[max(4px,env(safe-area-inset-bottom,0px))] flex items-end justify-between">
@@ -2534,32 +2700,41 @@ export const HubModesView: React.FC<HubModesViewProps> = ({
     >
       {ottViewMode === 'wheel' ? (
         <>
-          {/* Always-Visible Top-Left Back/Home Button */}
-          <div className="pointer-events-none flex absolute top-[calc(env(safe-area-inset-top,0px)+8px)] left-[calc(env(safe-area-inset-left,0px)+8px)] z-30">
-            <button
-              type="button"
-              onClick={onBackHome}
-              className="pointer-events-auto crystal-home-pill h-9 sm:h-10 px-3 sm:px-3.5 rounded-full flex items-center gap-1.5 text-xs font-black text-white cursor-pointer active:scale-95"
-            >
-              <ChevronLeft className="w-3.5 h-3.5 -ml-0.5 opacity-90" />
-              <Home className="w-3.5 h-3.5" />
-              <span>Back</span>
-            </button>
-          </div>
+          {/* Same Home Top Widgets (Festivals, Cricket/Sports, Enlarged Crystal Clock, Weather, Stats) */}
+          {topWidgetsNode && (
+            <div data-testid="sott-top-widgets" className="relative z-30 shrink-0">
+              {topWidgetsNode}
+            </div>
+          )}
 
-          {/* Full-Viewport 360° OTT Wheel */}
-          <PlatformWheel3D
-            items={filteredOtt}
-            variant="ott"
-            selectedIndex={safeOttIdx}
-            onSelect={setOttWheelIdx}
-            onLaunch={(app) => {
-              setActiveOttApp(app);
-              onToast(`${app.name} Cinema ready`);
-            }}
-            portrait={portrait}
-            disabled={ottMenuOpen}
-          />
+          {/* Dedicated Wheel Stage with Non-Overlapping Top-Left Back Pill */}
+          <div className="relative flex-1 min-h-0 flex flex-col">
+            <div className="pointer-events-none flex absolute top-2 left-[max(8px,env(safe-area-inset-left,0px))] z-30">
+              <button
+                type="button"
+                onClick={onBackHome}
+                className="pointer-events-auto crystal-home-pill h-9 px-3.5 rounded-full flex items-center gap-1.5 text-xs font-black text-white cursor-pointer active:scale-95"
+              >
+                <ChevronLeft className="w-3.5 h-3.5 -ml-0.5 opacity-90" />
+                <Home className="w-3.5 h-3.5" />
+                <span>Back</span>
+              </button>
+            </div>
+
+            {/* Full-Viewport 360° OTT Wheel */}
+            <PlatformWheel3D
+              items={filteredOtt}
+              variant="ott"
+              selectedIndex={safeOttIdx}
+              onSelect={setOttWheelIdx}
+              onLaunch={(app) => {
+                setActiveOttApp(app);
+                onToast(`${app.name} Desktop Web ready`);
+              }}
+              portrait={portrait}
+              disabled={ottMenuOpen}
+            />
+          </div>
 
           {/* Single Bottom-Right Corner Settings Gear */}
           <div className="pointer-events-none absolute bottom-[max(4px,env(safe-area-inset-bottom,0px))] right-[max(4px,env(safe-area-inset-right,0px))] z-30">

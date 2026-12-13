@@ -18,8 +18,6 @@ import {
 } from 'lucide-react';
 import {
   AppMode,
-  CINEMA_CATALOG,
-  GUARANTEED_HLS_STREAMS,
   JIOTV_CHANNELS,
   STV_CHANNELS,
   TvChannel,
@@ -58,17 +56,7 @@ const CUSTOM_CH_STORAGE_KEY = 'stv_iptv_custom_channels_v1';
 const FAV_STORAGE_KEY = 'stv_iptv_favorites_v1';
 const RECENT_STORAGE_KEY = 'stv_iptv_recents_v1';
 
-/** Signature Indian 4K/HD IPTV lineup (instant zero-buffer playback ready out of the box) */
-const IPTV_SIGNATURE_CHANNELS: TvChannel[] = [
-  { id: 'sp4k', number: 1, name: 'STAR PLUS . 4K', language: 'Hindi', category: 'Entertainment', source: 'IPTV', hd: true, nowPlaying: 'Anupamaa · 4K Live', nextUp: 'Yeh Rishta Kya Kehlata Hai', progress: 62, accent: '#e11d48', streamUrl: GUARANTEED_HLS_STREAMS[0], fallbackUrl: GUARANTEED_HLS_STREAMS[4] },
-  { id: 'sab4k', number: 2, name: 'SONY SAB . 4K', language: 'Hindi', category: 'Entertainment', source: 'IPTV', hd: true, nowPlaying: 'Taarak Mehta Ka Ooltah Chashmah', nextUp: 'Wagle Ki Duniya', progress: 54, accent: '#ea580c', streamUrl: GUARANTEED_HLS_STREAMS[1], fallbackUrl: GUARANTEED_HLS_STREAMS[5] },
-  { id: 'col4k', number: 3, name: 'COLORS . 4K', language: 'Hindi', category: 'Entertainment', source: 'IPTV', hd: true, nowPlaying: 'Laughter Chefs Unlimited', nextUp: 'Shiv Shakti', progress: 48, accent: '#9333ea', streamUrl: GUARANTEED_HLS_STREAMS[2], fallbackUrl: GUARANTEED_HLS_STREAMS[3] },
-  { id: 'colr', number: 4, name: 'Colors Rishtey TV', language: 'Hindi', category: 'Entertainment', source: 'IPTV', hd: true, nowPlaying: 'Classic Family Drama', nextUp: 'Evening Special', progress: 40, accent: '#db2777', streamUrl: GUARANTEED_HLS_STREAMS[3], fallbackUrl: GUARANTEED_HLS_STREAMS[0] },
-  { id: 'zeetv', number: 5, name: 'ZEE TV . 4K', language: 'Hindi', category: 'Entertainment', source: 'IPTV', hd: true, nowPlaying: 'Kumkum Bhagya HD', nextUp: 'Bhagya Lakshmi', progress: 70, accent: '#f59e0b', streamUrl: GUARANTEED_HLS_STREAMS[4], fallbackUrl: GUARANTEED_HLS_STREAMS[1] },
-  { id: 'starbh', number: 6, name: 'STAR BHARAT . 4K', language: 'Hindi', category: 'Entertainment', source: 'IPTV', hd: true, nowPlaying: 'Shaitani Rasmein', nextUp: 'Savdhaan India', progress: 51, accent: '#06b6d4', streamUrl: GUARANTEED_HLS_STREAMS[5], fallbackUrl: GUARANTEED_HLS_STREAMS[0] },
-  { id: 'stgold', number: 7, name: 'STAR GOLD . 4K', language: 'Hindi', category: 'Movies', source: 'IPTV', hd: true, nowPlaying: 'Blockbuster Premiere 4K', nextUp: 'Bollywood Action Night', progress: 58, accent: '#facc15', streamUrl: GUARANTEED_HLS_STREAMS[0], fallbackUrl: GUARANTEED_HLS_STREAMS[2] },
-  { id: 'stsprt', number: 8, name: 'STAR SPORTS 1 HD', language: 'Hindi', category: 'Sports', source: 'IPTV', hd: true, nowPlaying: 'Cricket Live · IND vs AUS', nextUp: 'Match Analysis Show', progress: 76, accent: '#2563eb', streamUrl: GUARANTEED_HLS_STREAMS[1], fallbackUrl: GUARANTEED_HLS_STREAMS[4] },
-];
+const ACCENT_PALETTE = ['#facc15', '#06b6d4', '#ec4899', '#22c55e', '#a855f7', '#f97316'];
 
 function safeLoadJson<T>(key: string, fallback: T): T {
   try {
@@ -88,23 +76,22 @@ export const LiveTvModeView: React.FC<LiveTvModeViewProps> = ({
   onOpenSettings,
   onToast,
 }) => {
-  // Dual orientation: starts in Vertical 3D browse -> clicking any channel switches to Horizontal Player + Horizontal 3D Wheel!
   const [browseOrientation, setBrowseOrientation] = useState<IptvBrowseOrientation>('vertical');
   const [showWheelOverlay, setShowWheelOverlay] = useState(true);
   const [section, setSection] = useState<IptvBrowseSection>('LIVE');
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
 
-  // iMPlayer / MX local player presets (IPTV defaults to Stretch + HW+)
+  // Player presets (Stretch + HW+ default)
   const [imRatio, setImRatio] = useState<string>(IMPLAYER_RATIOS[0]);
   const [imDecoder, setImDecoder] = useState<ImPlayerDecoderId>('HW+');
 
-  // Saved Favorites, Recents, Xtream Accounts & Custom M3U Channels
+  // Saved Favorites, Recents, Xtream Accounts & Real Imported IPTV Channels (zero fake defaults)
   const [favorites, setFavorites] = useState<string[]>(() =>
-    safeLoadJson<string[]>(FAV_STORAGE_KEY, ['sp4k', 'sab4k', 'zeetv'])
+    safeLoadJson<string[]>(FAV_STORAGE_KEY, [])
   );
   const [recents, setRecents] = useState<string[]>(() =>
-    safeLoadJson<string[]>(RECENT_STORAGE_KEY, ['sp4k', 'sab4k'])
+    safeLoadJson<string[]>(RECENT_STORAGE_KEY, [])
   );
   const [xtreamAccounts, setXtreamAccounts] = useState<XtreamAccount[]>(() =>
     safeLoadJson<XtreamAccount[]>(XTREAM_STORAGE_KEY, [])
@@ -157,31 +144,15 @@ export const LiveTvModeView: React.FC<LiveTvModeViewProps> = ({
     }
   }, [customChannels]);
 
-  // Build full channel catalog for IPTV / Jio TV / S.TV
+  // IPTV shows ONLY real channels imported from user's Xtream Codes or M3U playlist (ZERO fake channels!)
   const baseChannels = useMemo<TvChannel[]>(() => {
-    const movieChannels: TvChannel[] = CINEMA_CATALOG.slice(0, 6).map((m, idx) => ({
-      id: `vod_${m.id}`,
-      number: 90 + idx,
-      name: m.title,
-      language: 'Hindi',
-      category: 'Movies',
-      source: 'IPTV',
-      hd: true,
-      nowPlaying: `${m.year} · ${m.genre}`,
-      nextUp: '4K Cinema VOD',
-      progress: 34,
-      accent: ['#f59e0b', '#ec4899', '#06b6d4', '#a855f7'][idx % 4],
-      streamUrl: m.streamUrl,
-      fallbackUrl: GUARANTEED_HLS_STREAMS[idx % GUARANTEED_HLS_STREAMS.length],
-    }));
-
     if (mode === 'JIOTV') {
-      return [...customChannels, ...JIOTV_CHANNELS, ...IPTV_SIGNATURE_CHANNELS.slice(0, 4)];
+      return [...customChannels, ...JIOTV_CHANNELS];
     }
     if (mode === 'STV') {
-      return [...customChannels, ...STV_CHANNELS, ...IPTV_SIGNATURE_CHANNELS.slice(0, 4)];
+      return [...customChannels, ...STV_CHANNELS];
     }
-    return [...customChannels, ...IPTV_SIGNATURE_CHANNELS, ...STV_CHANNELS, ...movieChannels];
+    return customChannels;
   }, [mode, customChannels]);
 
   const filteredChannels = useMemo(
@@ -196,16 +167,15 @@ export const LiveTvModeView: React.FC<LiveTvModeViewProps> = ({
     [baseChannels, section, query, favorites, recents]
   );
 
-  const [activeChannelId, setActiveChannelId] = useState<string>(
-    () => IPTV_SIGNATURE_CHANNELS[0].id
-  );
+  const [activeChannelId, setActiveChannelId] = useState<string>(() => baseChannels[0]?.id || '');
 
   const activeChannel = useMemo(
     () =>
       filteredChannels.find((c) => c.id === activeChannelId) ||
       baseChannels.find((c) => c.id === activeChannelId) ||
       filteredChannels[0] ||
-      baseChannels[0],
+      baseChannels[0] ||
+      null,
     [filteredChannels, baseChannels, activeChannelId]
   );
 
@@ -224,7 +194,7 @@ export const LiveTvModeView: React.FC<LiveTvModeViewProps> = ({
     setRecents((prev) => pushRecentChannel(prev, ch.id));
     setBrowseOrientation('horizontal');
     setShowWheelOverlay(true);
-    onToast(`Tuning ${ch.name} · iMPlayer Zero-Buffer`);
+    onToast(`Tuning ${ch.name} · Zero-Buffer`);
   };
 
   const handleStepChannel = (delta: number) => {
@@ -248,75 +218,134 @@ export const LiveTvModeView: React.FC<LiveTvModeViewProps> = ({
     onToast(`Aspect Ratio · ${next}`);
   };
 
-  // ==================== XTREAM CODES & M3U LOGIN SUBMIT ====================
+  // ==================== REAL XTREAM CODES & M3U BACKEND FETCH ====================
   const handleSaveXtreamAccount = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError(null);
     const check = validateXtreamCredentials(xtServer, xtUser, xtPass, xtFormat);
-    if (!check.ok || !check.normalizedServer || !check.playerApiUrl) {
+    if (!check.ok || !check.normalizedServer) {
       setLoginError(check.error || 'Please enter valid Xtream credentials');
       return;
     }
 
     setIsConnecting(true);
     const accountName = xtName.trim() || `${xtUser.trim()} IPTV`;
-    let importedCount = 0;
 
     try {
-      const res = await fetch(`${check.playerApiUrl}&action=get_live_streams`);
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data) && data.length > 0) {
-          const mapped: TvChannel[] = data.slice(0, 120).map((item, idx) => {
-            const streamId = item?.stream_id ?? idx + 1;
-            const ext = xtFormat === 'ts' ? 'ts' : 'm3u8';
-            return {
-              id: `xt_${streamId}_${Date.now()}`,
-              number: idx + 1,
-              name: String(item?.name || `Channel ${idx + 1}`),
-              language: 'IPTV',
-              category: String(item?.category_name || 'Xtream Live'),
-              source: 'IPTV',
-              hd: /4k|fhd|hd|1080/i.test(String(item?.name || '')),
-              nowPlaying: `${accountName} · Live`,
-              nextUp: 'iMPlayer Live EPG',
-              progress: 50,
-              accent: ['#facc15', '#06b6d4', '#ec4899', '#22c55e', '#a855f7'][idx % 5],
-              streamUrl: `${check.normalizedServer}/live/${encodeURIComponent(xtUser.trim())}/${encodeURIComponent(xtPass.trim())}/${streamId}.${ext}`,
-              fallbackUrl: GUARANTEED_HLS_STREAMS[idx % GUARANTEED_HLS_STREAMS.length],
-              logoUrl: typeof item?.stream_icon === 'string' && item.stream_icon ? item.stream_icon : undefined,
-            };
-          });
-          setCustomChannels((prev) => [...mapped, ...prev]);
-          importedCount = mapped.length;
-        }
+      const res = await fetch('/api/iptv/xtream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          server: check.normalizedServer,
+          username: xtUser.trim(),
+          password: xtPass.trim(),
+          format: xtFormat,
+        }),
+      });
+      const payload = (await res.json()) as {
+        error?: string;
+        live?: Array<{
+          id: string;
+          number: number;
+          name: string;
+          category: string;
+          logoUrl?: string;
+          streamUrl: string;
+        }>;
+        movies?: Array<{
+          id: string;
+          number: number;
+          name: string;
+          category: string;
+          logoUrl?: string;
+          streamUrl: string;
+        }>;
+        series?: Array<{
+          id: string;
+          number: number;
+          name: string;
+          category: string;
+          logoUrl?: string;
+          streamUrl: string;
+        }>;
+      };
+
+      if (!res.ok) {
+        setLoginError(payload.error || 'Unable to connect to Xtream server');
+        setIsConnecting(false);
+        return;
       }
+
+      const mapItems = (
+        items: Array<{
+          id: string;
+          number: number;
+          name: string;
+          category: string;
+          logoUrl?: string;
+          streamUrl: string;
+        }>,
+        fallbackCat: string
+      ): TvChannel[] =>
+        items.map((item, idx) => ({
+          id: `${item.id}_${Date.now()}_${idx}`,
+          number: item.number || idx + 1,
+          name: item.name,
+          language: 'IPTV',
+          category: item.category || fallbackCat,
+          source: 'IPTV',
+          hd: /4k|uhd|fhd|hd|1080/i.test(item.name),
+          nowPlaying: `${accountName} · ${item.category || fallbackCat}`,
+          nextUp: 'Live IPTV Stream',
+          progress: 50,
+          accent: ACCENT_PALETTE[idx % ACCENT_PALETTE.length],
+          streamUrl: item.streamUrl,
+          fallbackUrl: item.streamUrl,
+          logoUrl: item.logoUrl,
+        }));
+
+      const imported: TvChannel[] = [
+        ...mapItems(payload.live || [], 'Live TV'),
+        ...mapItems(payload.movies || [], 'Movies'),
+        ...mapItems(payload.series || [], 'Series'),
+      ];
+
+      if (imported.length === 0) {
+        setLoginError('Connected to Xtream account, but no Live, Movie, or Series streams were returned.');
+        setIsConnecting(false);
+        return;
+      }
+
+      setCustomChannels((prev) => [...imported, ...prev]);
+      setActiveChannelId(imported[0].id);
+
+      const newAcc: XtreamAccount = {
+        id: `xt_acc_${Date.now()}`,
+        name: accountName,
+        server: check.normalizedServer,
+        username: xtUser.trim(),
+        password: xtPass.trim(),
+        streamFormat: xtFormat,
+        addedAt: Date.now(),
+      };
+      setXtreamAccounts((prev) => [
+        newAcc,
+        ...prev.filter((a) => a.username !== newAcc.username || a.server !== newAcc.server),
+      ]);
+      setLoginModalOpen(false);
+      setXtName('');
+      setXtServer('');
+      setXtUser('');
+      setXtPass('');
+      setSection('LIVE');
+      onToast(
+        `Xtream Connected · ${payload.live?.length || 0} Live · ${payload.movies?.length || 0} Movies · ${payload.series?.length || 0} Series`
+      );
     } catch {
-      // Browser CORS on external Xtream server — still persist account cleanly
+      setLoginError('Network error while connecting to Xtream portal. Please check your Server URL.');
     } finally {
       setIsConnecting(false);
     }
-
-    const newAcc: XtreamAccount = {
-      id: `xt_acc_${Date.now()}`,
-      name: accountName,
-      server: check.normalizedServer,
-      username: xtUser.trim(),
-      password: xtPass.trim(),
-      streamFormat: xtFormat,
-      addedAt: Date.now(),
-    };
-    setXtreamAccounts((prev) => [newAcc, ...prev.filter((a) => a.username !== newAcc.username || a.server !== newAcc.server)]);
-    setLoginModalOpen(false);
-    setXtName('');
-    setXtServer('');
-    setXtUser('');
-    setXtPass('');
-    onToast(
-      importedCount > 0
-        ? `Xtream Connected · ${importedCount} Channels Loaded`
-        : `Xtream ID "${accountName}" Saved · Ready for Live Streams`
-    );
   };
 
   const handleImportM3u = async (e: React.FormEvent) => {
@@ -332,25 +361,41 @@ export const LiveTvModeView: React.FC<LiveTvModeViewProps> = ({
     let text = raw;
     if (/^https?:\/\//i.test(raw) && !raw.includes('\n')) {
       try {
-        const res = await fetch(raw);
-        if (res.ok) text = await res.text();
+        const res = await fetch('/api/iptv/m3u', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: raw }),
+        });
+        const data = (await res.json()) as { text?: string; error?: string };
+        if (res.ok && data.text) {
+          text = data.text;
+        } else if (!/\.(m3u8|mp4|ts|mkv)(\?|$)/i.test(raw)) {
+          setLoginError(data.error || 'Could not download M3U playlist from that URL');
+          setIsConnecting(false);
+          return;
+        }
       } catch {
-        // Fall through: parseIptvM3uText handles direct stream URLs
+        if (!/\.(m3u8|mp4|ts|mkv)(\?|$)/i.test(raw)) {
+          setLoginError('Network error downloading M3U playlist');
+          setIsConnecting(false);
+          return;
+        }
       }
     }
     setIsConnecting(false);
 
-    const parsed = parseIptvM3uText(text, GUARANTEED_HLS_STREAMS[0]);
+    const parsed = parseIptvM3uText(text, '');
     if (parsed.length === 0) {
       setLoginError('No valid http(s) streams found in M3U input');
       return;
     }
 
     setCustomChannels((prev) => [...parsed, ...prev]);
+    setActiveChannelId(parsed[0].id);
     setM3uInput('');
     setLoginModalOpen(false);
     setSection('LIVE');
-    onToast(`Imported ${parsed.length} IPTV Channels from M3U`);
+    onToast(`Imported ${parsed.length} real IPTV channels`);
   };
 
   const sectionTabs: {
@@ -368,13 +413,15 @@ export const LiveTvModeView: React.FC<LiveTvModeViewProps> = ({
     { id: 'RECENT', label: 'Recent', icon: <Clock className="w-3.5 h-3.5" />, c1: '#38bdf8', c2: '#0284c7' },
   ];
 
-  const modeTitle = mode === 'JIOTV' ? 'Jio TV+' : mode === 'STV' ? 'S.TV Live' : 'iMPlayer IPTV';
+  const modeTitle = mode === 'JIOTV' ? 'Jio TV+' : mode === 'STV' ? 'S.TV Live' : 'IPTV';
   const bgGradient =
     mode === 'JIOTV'
       ? 'radial-gradient(ellipse 75% 65% at 50% 30%, #1d4ed8 0%, #1e3a8a 52%, #0c1738 100%)'
       : mode === 'STV'
       ? 'radial-gradient(ellipse 75% 65% at 50% 30%, #0e7490 0%, #0f4c5c 52%, #07222b 100%)'
       : 'radial-gradient(ellipse 75% 65% at 50% 25%, #854d0e 0%, #451a03 48%, #1c1008 100%)';
+
+  const isIptvEmpty = mode === 'IPTV' && customChannels.length === 0;
 
   return (
     <div
@@ -383,36 +430,114 @@ export const LiveTvModeView: React.FC<LiveTvModeViewProps> = ({
       className="relative w-full h-full flex flex-col overflow-hidden text-white"
       style={{ background: bgGradient }}
     >
-      {/* ==================== TOP 3D HD CRYSTAL NAVIGATION BAR ==================== */}
-      <header className="relative z-30 shrink-0 px-2.5 sm:px-4 pt-2 pb-1.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-2 gap-y-1.5">
-        {/* Left: Home 3D Orb + Mode Title */}
-        <div className="order-1 flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={onBackHome}
-            aria-label="Back to Home"
-            className="crystal-3d-btn w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-white cursor-pointer shrink-0"
-          >
-            <Home className="w-4 h-4 text-amber-200" />
-          </button>
-
-          <div className="flex flex-col leading-tight">
-            <span
-              className="text-xs sm:text-sm font-black tracking-wider uppercase text-amber-100 whitespace-nowrap"
-              style={{ fontFamily: 'var(--font-display)' }}
+      {/* ==================== TOP 3D CRYSTAL HEADER (CLEAN 2-ROW ZERO-OVERLAP LAYOUT) ==================== */}
+      <header className="relative z-30 shrink-0 px-2.5 sm:px-4 pt-2 pb-1.5 flex flex-col gap-2">
+        {/* Row 1: Home + Title on Left | Search, View, IPTV ID, Settings on Right */}
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={onBackHome}
+              aria-label="Back to Home"
+              className="crystal-3d-btn w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-white cursor-pointer shrink-0"
             >
-              {modeTitle}
-            </span>
-            <span className="text-[9.5px] sm:text-[10px] font-bold text-white/75 whitespace-nowrap tabular-nums">
-              {filteredChannels.length} Channels · {browseOrientation === 'vertical' ? 'Vertical 3D' : 'Horizontal 3D'}
-            </span>
+              <Home className="w-4 h-4 text-amber-200" />
+            </button>
+
+            <div className="flex flex-col leading-tight min-w-0">
+              <span
+                className="text-xs sm:text-sm font-black tracking-wider uppercase text-amber-100 truncate"
+                style={{ fontFamily: 'var(--font-display)' }}
+              >
+                {modeTitle}
+              </span>
+              <span className="text-[9.5px] sm:text-[10px] font-bold text-white/75 whitespace-nowrap tabular-nums">
+                {filteredChannels.length} Channels ·{' '}
+                {browseOrientation === 'vertical' ? 'Vertical 3D' : 'Horizontal 3D'}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSearchOpen((s) => !s)}
+              aria-label="Toggle channel search"
+              className={`crystal-3d-btn w-9 h-9 rounded-full flex items-center justify-center cursor-pointer shrink-0 ${
+                searchOpen ? 'crystal-3d-btn-active' : ''
+              }`}
+            >
+              <Search className="w-4 h-4 text-cyan-200" />
+            </button>
+
+            {!isIptvEmpty && (
+              <button
+                type="button"
+                onClick={() => {
+                  const next: IptvBrowseOrientation =
+                    browseOrientation === 'vertical' ? 'horizontal' : 'vertical';
+                  setBrowseOrientation(next);
+                  if (next === 'horizontal') setShowWheelOverlay(true);
+                }}
+                aria-label={
+                  browseOrientation === 'vertical'
+                    ? 'Switch to Horizontal 3D Player'
+                    : 'Switch to Vertical 3D Channels'
+                }
+                className={`crystal-3d-btn h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1.5 text-[11px] font-black whitespace-nowrap shrink-0 cursor-pointer ${
+                  browseOrientation === 'horizontal'
+                    ? 'crystal-3d-btn-active text-amber-200'
+                    : 'text-white'
+                }`}
+              >
+                {browseOrientation === 'vertical' ? (
+                  <>
+                    <Layers className="w-3.5 h-3.5 text-amber-300" />
+                    <span className="hidden md:inline">Horizontal</span>
+                  </>
+                ) : (
+                  <>
+                    <Grid2x2 className="w-3.5 h-3.5 text-cyan-300" />
+                    <span className="hidden md:inline">Vertical</span>
+                  </>
+                )}
+              </button>
+            )}
+
+            <button
+              type="button"
+              data-testid="iptv-id-btn"
+              onClick={() => {
+                setLoginError(null);
+                setLoginModalOpen(true);
+              }}
+              aria-label="IPTV ID Xtream and M3U Login"
+              className="crystal-3d-btn h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1.5 text-[11px] font-black text-amber-100 whitespace-nowrap shrink-0 cursor-pointer"
+              style={{
+                background:
+                  'linear-gradient(145deg, rgba(245,158,11,0.52), rgba(180,83,9,0.58))',
+              }}
+            >
+              <KeyRound className="w-3.5 h-3.5 text-amber-200" />
+              <span>IPTV ID</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              aria-label="Open App Settings"
+              className="crystal-3d-btn w-9 h-9 rounded-full flex items-center justify-center cursor-pointer shrink-0"
+            >
+              <Settings className="w-4 h-4 text-white" />
+            </button>
           </div>
         </div>
 
-        {/* Center (Row 2 on mobile, middle on desktop): 6 3D HD Crystal Section Orbs */}
+        {/* Row 2: Dedicated Full-Width Section Tabs (Zero Collision with Title or Controls) */}
         <nav
           aria-label="IPTV sections"
-          className="order-3 sm:order-2 w-full sm:w-auto sm:flex-1 sm:justify-center flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-0.5"
+          data-testid="iptv-section-tabs"
+          className="w-full flex items-center justify-start sm:justify-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-0.5"
         >
           {sectionTabs.map((t) => {
             const active = section === t.id;
@@ -437,7 +562,7 @@ export const LiveTvModeView: React.FC<LiveTvModeViewProps> = ({
                       }
                     : undefined
                 }
-                className={`crystal-3d-btn h-8 sm:h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1.5 text-[10.5px] sm:text-[11px] font-black uppercase tracking-wide whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`crystal-3d-btn h-8 sm:h-9 px-3 rounded-full flex items-center gap-1.5 text-[10.5px] sm:text-[11px] font-black uppercase tracking-wide whitespace-nowrap shrink-0 cursor-pointer ${
                   active ? 'crystal-3d-btn-active text-white' : 'text-white/90'
                 }`}
               >
@@ -447,76 +572,6 @@ export const LiveTvModeView: React.FC<LiveTvModeViewProps> = ({
             );
           })}
         </nav>
-
-        {/* Right: Search + Vertical/Horizontal Toggle + IPTV ID (Xtream/M3U) + Settings (All 3D HD Crystal Orbs) */}
-        <div className="order-2 sm:order-3 flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => setSearchOpen((s) => !s)}
-            aria-label="Toggle channel search"
-            className={`crystal-3d-btn w-9 h-9 rounded-full flex items-center justify-center cursor-pointer shrink-0 ${
-              searchOpen ? 'crystal-3d-btn-active' : ''
-            }`}
-          >
-            <Search className="w-4 h-4 text-cyan-200" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              const next: IptvBrowseOrientation =
-                browseOrientation === 'vertical' ? 'horizontal' : 'vertical';
-              setBrowseOrientation(next);
-              if (next === 'horizontal') setShowWheelOverlay(true);
-            }}
-            aria-label={
-              browseOrientation === 'vertical'
-                ? 'Switch to Horizontal 3D Player'
-                : 'Switch to Vertical 3D Channels'
-            }
-            className={`crystal-3d-btn h-9 px-3 rounded-full flex items-center gap-1.5 text-[11px] font-black whitespace-nowrap shrink-0 cursor-pointer ${
-              browseOrientation === 'horizontal' ? 'crystal-3d-btn-active text-amber-200' : 'text-white'
-            }`}
-          >
-            {browseOrientation === 'vertical' ? (
-              <>
-                <Layers className="w-3.5 h-3.5 text-amber-300" />
-                <span className="hidden md:inline">Horizontal</span>
-              </>
-            ) : (
-              <>
-                <Grid2x2 className="w-3.5 h-3.5 text-cyan-300" />
-                <span className="hidden md:inline">Vertical</span>
-              </>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setLoginError(null);
-              setLoginModalOpen(true);
-            }}
-            aria-label="IPTV ID Xtream and M3U Login"
-            className="crystal-3d-btn h-9 px-3 rounded-full flex items-center gap-1.5 text-[11px] font-black text-amber-100 whitespace-nowrap shrink-0 cursor-pointer"
-            style={{
-              background:
-                'linear-gradient(145deg, rgba(245,158,11,0.52), rgba(180,83,9,0.58))',
-            }}
-          >
-            <KeyRound className="w-3.5 h-3.5 text-amber-200" />
-            <span>IPTV ID</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            aria-label="Open App Settings"
-            className="crystal-3d-btn w-9 h-9 rounded-full flex items-center justify-center cursor-pointer shrink-0"
-          >
-            <Settings className="w-4 h-4 text-white" />
-          </button>
-        </div>
       </header>
 
       {/* Expandable 3D Crystal Search Strip */}
@@ -528,7 +583,7 @@ export const LiveTvModeView: React.FC<LiveTvModeViewProps> = ({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search Star Plus, Sony SAB, Sports, Movies…"
+              placeholder="Search your IPTV channels, movies, or series…"
               aria-label="Search IPTV channels"
               className="w-full bg-transparent text-xs sm:text-sm font-bold text-white placeholder:text-white/60 focus:outline-none"
             />
@@ -548,15 +603,67 @@ export const LiveTvModeView: React.FC<LiveTvModeViewProps> = ({
 
       {/* ==================== MAIN DUAL-MODE STAGE ==================== */}
       <main className="relative z-10 flex-1 min-h-0 px-2.5 sm:px-4 pb-2.5 flex flex-col">
-        {browseOrientation === 'vertical' ? (
-          /* VERTICAL MODE: Scrollable 3D HD Crystal Sphere Channel Gallery — Click Any Channel -> Horizontal Player + 3D Wheel! */
+        {isIptvEmpty ? (
+          /* Clean Real-Only IPTV Empty State — Connect Real Xtream Codes or M3U Playlist */
+          <div
+            data-testid="iptv-empty-state"
+            className="flex-1 min-h-0 flex items-center justify-center p-3"
+          >
+            <div className="crystal-glass rounded-[30px] p-6 sm:p-8 max-w-md w-full text-center space-y-4 border border-white/30">
+              <div className="w-16 h-16 mx-auto rounded-full crystal-orb flex items-center justify-center">
+                <Tv className="w-8 h-8 text-amber-200" />
+              </div>
+              <div className="space-y-1.5">
+                <h2
+                  className="text-lg sm:text-xl font-black tracking-wide text-amber-100"
+                  style={{ fontFamily: 'var(--font-display)' }}
+                >
+                  Connect Your Real IPTV
+                </h2>
+                <p className="text-xs sm:text-sm font-semibold text-white/80 leading-relaxed">
+                  Add your Xtream Codes ID or M3U playlist URL to load your real Live TV, Movies, and Series channels directly.
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoginTab('xtream');
+                    setLoginError(null);
+                    setLoginModalOpen(true);
+                  }}
+                  className="crystal-3d-btn crystal-3d-btn-active w-full sm:w-auto h-11 px-5 rounded-full flex items-center justify-center gap-2 text-xs font-black uppercase tracking-wider text-white cursor-pointer"
+                  style={{
+                    background: 'linear-gradient(135deg, #f59e0b, #ea580c)',
+                  }}
+                >
+                  <KeyRound className="w-4 h-4" />
+                  <span>Xtream Codes Login</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoginTab('m3u');
+                    setLoginError(null);
+                    setLoginModalOpen(true);
+                  }}
+                  className="crystal-3d-btn w-full sm:w-auto h-11 px-5 rounded-full flex items-center justify-center gap-2 text-xs font-black uppercase tracking-wider text-white cursor-pointer"
+                >
+                  <Link2 className="w-4 h-4 text-cyan-300" />
+                  <span>Import M3U Link</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : browseOrientation === 'vertical' ? (
+          /* VERTICAL MODE: Scrollable 3D HD Crystal Sphere Channel Gallery */
           <div className="flex-1 min-h-0 flex flex-col">
-            <div className="shrink-0 flex items-center justify-between px-2 pb-1.5">
-              <div className="text-[11px] font-extrabold text-amber-100/90 tracking-wide">
-                Tap any 3D channel orb to play in Horizontal iMPlayer + MX Player
+            <div className="shrink-0 flex items-center justify-between px-2 pb-1.5 gap-2">
+              <div className="text-[11px] font-extrabold text-amber-100/90 tracking-wide truncate">
+                Tap any 3D channel orb to play in Horizontal Player
               </div>
               {xtreamAccounts.length > 0 && (
-                <div className="text-[10.5px] font-black text-emerald-300 whitespace-nowrap">
+                <div className="text-[10.5px] font-black text-emerald-300 whitespace-nowrap shrink-0">
                   Xtream Active: {xtreamAccounts[0].name}
                 </div>
               )}
@@ -575,7 +682,7 @@ export const LiveTvModeView: React.FC<LiveTvModeViewProps> = ({
             </div>
           </div>
         ) : (
-          /* HORIZONTAL MODE: Full Zero-Buffer iMPlayer + MX Player with Docked Horizontal 3D CoverFlow Channel Wheel */
+          /* HORIZONTAL MODE: Full Zero-Buffer Player with Docked Horizontal 3D Channel Wheel */
           <div className="flex-1 min-h-0 w-full">
             {activeChannel && (
               <LiveStreamPlayer
@@ -639,10 +746,10 @@ export const LiveTvModeView: React.FC<LiveTvModeViewProps> = ({
                   className="text-base font-black uppercase tracking-wider text-amber-200"
                   style={{ fontFamily: 'var(--font-display)' }}
                 >
-                  iMPlayer IPTV Login
+                  IPTV Login
                 </h2>
                 <p className="text-[11px] font-semibold text-white/80">
-                  Connect Xtream Codes TV ID or M3U Playlist
+                  Connect Real Xtream Codes ID or M3U Playlist
                 </p>
               </div>
               <button
@@ -811,36 +918,54 @@ export const LiveTvModeView: React.FC<LiveTvModeViewProps> = ({
               </form>
             )}
 
-            {/* Saved Xtream Accounts List */}
-            {xtreamAccounts.length > 0 && (
-              <div className="mt-4 pt-3 border-t border-white/20 space-y-1.5">
-                <div className="text-[10.5px] font-black uppercase tracking-wider text-cyan-200">
-                  Saved IPTV IDs ({xtreamAccounts.length})
-                </div>
-                {xtreamAccounts.map((acc) => (
-                  <div
-                    key={acc.id}
-                    className="crystal-glass rounded-2xl px-3 py-2 flex items-center justify-between gap-2"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs font-black text-white truncate">{acc.name}</div>
-                      <div className="text-[10px] font-semibold text-white/70 truncate">
-                        {acc.username} · {acc.server}
-                      </div>
+            {/* Saved Xtream Accounts & Clear Imported Channels */}
+            {(xtreamAccounts.length > 0 || customChannels.length > 0) && (
+              <div className="mt-4 pt-3 border-t border-white/20 space-y-2">
+                {xtreamAccounts.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="text-[10.5px] font-black uppercase tracking-wider text-cyan-200">
+                      Saved IPTV IDs ({xtreamAccounts.length})
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setXtreamAccounts((prev) => prev.filter((a) => a.id !== acc.id));
-                        onToast(`Removed ${acc.name}`);
-                      }}
-                      aria-label={`Remove ${acc.name}`}
-                      className="crystal-3d-btn w-7 h-7 rounded-full flex items-center justify-center text-rose-200 cursor-pointer shrink-0"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    {xtreamAccounts.map((acc) => (
+                      <div
+                        key={acc.id}
+                        className="crystal-glass rounded-2xl px-3 py-2 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-black text-white truncate">{acc.name}</div>
+                          <div className="text-[10px] font-semibold text-white/70 truncate">
+                            {acc.username} · {acc.server}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setXtreamAccounts((prev) => prev.filter((a) => a.id !== acc.id));
+                            onToast(`Removed ${acc.name}`);
+                          }}
+                          aria-label={`Remove ${acc.name}`}
+                          className="crystal-3d-btn w-7 h-7 rounded-full flex items-center justify-center text-rose-200 cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
                   </div>
-                ))}
+                )}
+
+                {customChannels.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomChannels([]);
+                      setBrowseOrientation('vertical');
+                      onToast('Cleared imported IPTV playlist');
+                    }}
+                    className="w-full h-9 rounded-full bg-rose-500/20 hover:bg-rose-500/35 border border-rose-300/40 text-[11px] font-black text-rose-100 cursor-pointer"
+                  >
+                    Clear Imported Channels ({customChannels.length})
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -849,3 +974,4 @@ export const LiveTvModeView: React.FC<LiveTvModeViewProps> = ({
     </div>
   );
 };
+

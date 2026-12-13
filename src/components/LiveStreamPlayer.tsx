@@ -230,7 +230,7 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
   useEffect(() => {
     syncLockScreenMediaSession({
       title,
-      artist: nowPlaying || subtitle || 'S.TV+ iMPlayer IPTV',
+      artist: nowPlaying || subtitle || 'S.TV+ IPTV',
       artworkUrl: posterUrl,
       playing,
       onPlay: () => videoRef.current?.play().catch(() => {}),
@@ -262,22 +262,37 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
 
     const bufCfg = getHlsBufferConfig(bufferMode);
 
-    const loadSource = (url: string, isFb: boolean) => {
+    let triedProxy = false;
+
+    const loadSource = (url: string, isFb: boolean, viaProxy = false) => {
       if (destroyed || !video) return;
       cleanupHls();
       setBuffering(true);
       setUsingFallback(isFb);
 
+      const isHls = url.includes('.m3u8') || url.includes('/api/radio/hls');
+      const isHttpStream = /^http:\/\//i.test(url);
+      const effectiveUrl =
+        viaProxy || isHttpStream
+          ? isHls
+            ? `/api/radio/hls?url=${encodeURIComponent(url)}`
+            : `/api/radio/stream?url=${encodeURIComponent(url)}`
+          : url;
+
       const triggerFallback = () => {
+        if (!viaProxy && !triedProxy && /^https?:\/\//i.test(url)) {
+          triedProxy = true;
+          loadSource(url, isFb, true);
+          return;
+        }
         if (!triedFallback && fallbackUrl && fallbackUrl !== url) {
           triedFallback = true;
-          loadSource(fallbackUrl, true);
+          triedProxy = false;
+          loadSource(fallbackUrl, true, false);
         } else {
           setBuffering(false);
         }
       };
-
-      const isHls = url.includes('.m3u8');
 
       if (isHls && Hls.isSupported()) {
         const hls = new Hls({
@@ -291,13 +306,13 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
           liveMaxLatencyDurationCount: bufCfg.liveMaxLatencyDurationCount,
           abrEwmaDefaultEstimate: 6_000_000,
           manifestLoadingTimeOut: 4000,
-          manifestLoadingMaxRetry: 3,
+          manifestLoadingMaxRetry: 2,
           fragLoadingTimeOut: 5500,
-          fragLoadingMaxRetry: 4,
+          fragLoadingMaxRetry: 3,
           capLevelToPlayerSize: true,
         });
         hlsRef.current = hls;
-        hls.loadSource(url);
+        hls.loadSource(effectiveUrl);
         hls.attachMedia(video);
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
           video.play().catch(() => {
@@ -313,7 +328,7 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
             hls.recoverMediaError();
             return;
           }
-          if (data.type === Hls.ErrorTypes.NETWORK_ERROR && mediaRecoveryAttempts < 1) {
+          if (data.type === Hls.ErrorTypes.NETWORK_ERROR && mediaRecoveryAttempts < 1 && viaProxy) {
             mediaRecoveryAttempts += 1;
             hls.startLoad();
             return;
@@ -322,7 +337,7 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
         });
       } else {
         video.pause();
-        video.src = url;
+        video.src = effectiveUrl;
         video.load();
         const onErr = () => {
           video.removeEventListener('error', onErr);
@@ -401,7 +416,7 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
     else setLocalDecoder(next);
     const label = IMPLAYER_DECODERS.find((d) => d.id === next)?.label || next;
     flashActionHint(`Decoder: ${next}`);
-    onToast?.(`iMPlayer Decoder · ${label}`);
+    onToast?.(`Player Decoder · ${label}`);
     bumpHud();
   };
 
@@ -635,7 +650,7 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
             style={{ borderTopColor: accent, borderRightColor: '#38bdf8' }}
           />
           <span className="text-[11px] font-black tracking-wide text-white drop-shadow">
-            iMPlayer Zero-Buffer · {title}
+            Zero-Buffer IPTV · {title}
           </span>
         </div>
       )}
@@ -839,7 +854,7 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
             <button
               type="button"
               onClick={() => setImSheetOpen((o) => !o)}
-              aria-label="iMPlayer settings"
+              aria-label="Player settings"
               className={`crystal-3d-btn h-9 px-3 rounded-full flex items-center gap-1.5 text-[10.5px] font-black text-white cursor-pointer whitespace-nowrap shrink-0 ${
                 imSheetOpen ? 'crystal-3d-btn-active' : ''
               }`}
@@ -850,7 +865,7 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
               }
             >
               <SlidersHorizontal className="w-3.5 h-3.5 text-amber-300" />
-              <span className="hidden sm:inline">iMPlayer</span>
+              <span className="hidden sm:inline">Player</span>
             </button>
 
             {onSwitchToVertical && (
@@ -881,7 +896,7 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
           <div className="flex items-center justify-between pb-2 border-b border-white/20">
             <div>
               <div className="text-xs font-black uppercase tracking-wider text-amber-200">
-                iMPlayer Engine · Zero-Buffer
+                IPTV Player · Zero-Buffer
               </div>
               <div className="text-[10px] font-semibold text-white/75">
                 Decoder · Buffer · Format · Audio Sync
@@ -890,7 +905,7 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
             <button
               type="button"
               onClick={() => setImSheetOpen(false)}
-              aria-label="Close iMPlayer settings"
+              aria-label="Close player settings"
               className="crystal-3d-btn w-7 h-7 rounded-full flex items-center justify-center cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />

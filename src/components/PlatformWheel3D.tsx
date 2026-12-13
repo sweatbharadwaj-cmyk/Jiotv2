@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { HubAppItem } from '../data/stvCatalog';
 import iconYtMusicV4 from '../assets/images/ytmusic_emblem_v4_1797073835061.jpg';
+import { computeWheelMetrics, computeWheelSlot } from '../utils/wheelGeometry';
 
 interface PlatformWheel3DProps {
   items: HubAppItem[];
@@ -27,7 +28,6 @@ function mod(i: number, n: number): number {
 const OFFICIAL_LOGO_URLS: Record<string, string> = {
   // Famous & India OTTs
   netflix: 'https://cdn.simpleicons.org/netflix/E50914',
-  primevideo: 'https://cdn.simpleicons.org/primevideo/00A8E1',
   hulu: 'https://cdn.simpleicons.org/hulu/1CE783',
   bilibili: 'https://cdn.simpleicons.org/bilibili/00A1D6',
   crunchyroll: 'https://cdn.simpleicons.org/crunchyroll/F47521',
@@ -45,7 +45,6 @@ const OFFICIAL_LOGO_URLS: Record<string, string> = {
 
 const SIMPLE_ICON_DARK_BACKING = new Set([
   'netflix',
-  'primevideo',
   'hulu',
   'bilibili',
   'crunchyroll',
@@ -73,11 +72,13 @@ export const PlatformBrandMedallion: React.FC<{
 }> = ({ item, size, variant }) => {
   const uid = `med_${item.id}_${size}`;
   const primarySimpleUrl = OFFICIAL_LOGO_URLS[item.id] || item.logoUrl;
-  const faviconUrl = item.domain
-    ? `https://www.google.com/s2/favicons?domain=${item.domain}&sz=256`
-    : null;
+  // Never upscale tiny square Google favicons on large 360° crystal orbs — use crisp vector SVGs / bespoke circular medallions
+  const faviconUrl =
+    !primarySimpleUrl && item.domain && variant === 'radio'
+      ? `https://www.google.com/s2/favicons?domain=${item.domain}&sz=256`
+      : null;
 
-  // Stage 0 = primarySimpleUrl / GitHub tvg-logo; Stage 1 = faviconUrl fallback; Stage 2 = crisp SVG vector
+  // Stage 0 = official vector SVG / GitHub tvg-logo; Stage 1 = high-res favicon (radio only); Stage 2 = crisp 360° SVG vector medallion
   const [logoStage, setLogoStage] = useState<number>(primarySimpleUrl ? 0 : faviconUrl ? 1 : 2);
 
   useEffect(() => {
@@ -147,8 +148,8 @@ export const PlatformBrandMedallion: React.FC<{
           draggable={false}
           onLoad={(e) => {
             const img = e.currentTarget;
-            // Reject tiny low-res placeholder favicons (16x16) so we always stay ultra-crisp
-            if (!isSimpleIcon && img.naturalWidth > 0 && img.naturalWidth < 32) {
+            // Reject blurry low-res raster favicons (< 128px) so every 360° orb stays razor-sharp
+            if (!isSimpleIcon && img.naturalWidth > 0 && img.naturalWidth < 128) {
               setLogoStage(2);
             }
           }}
@@ -231,15 +232,71 @@ export const PlatformBrandMedallion: React.FC<{
     }
 
     switch (item.id) {
+      case 'primevideo':
+        return (
+          <g>
+            <text
+              x="100"
+              y="88"
+              textAnchor="middle"
+              fill="#ffffff"
+              fontSize="36"
+              fontWeight="900"
+              letterSpacing="0.5"
+            >
+              prime
+            </text>
+            <text
+              x="100"
+              y="114"
+              textAnchor="middle"
+              fill="#e0f2fe"
+              fontSize="21"
+              fontWeight="800"
+              letterSpacing="2.5"
+            >
+              VIDEO
+            </text>
+            <path
+              d="M52 132 Q100 158 148 130"
+              fill="none"
+              stroke="#38bdf8"
+              strokeWidth="7.5"
+              strokeLinecap="round"
+            />
+            <path
+              d="M137 124 L151 130 L142 142"
+              fill="none"
+              stroke="#38bdf8"
+              strokeWidth="6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </g>
+        );
       case 'jiohotstar':
         return (
           <g>
+            {/* Signature Radiant 4-Point JioHotstar Star Emblem */}
             <path
-              d="M100 38l11 33 34 11-34 11-11 33-11-33-34-11 34-11z"
-              fill="#fde047"
-              opacity="0.96"
+              d="M100 32 C104 68 114 78 150 82 C114 86 104 96 100 132 C96 96 86 86 50 82 C86 78 96 68 100 32 Z"
+              fill="#ffffff"
+              opacity="0.98"
             />
-            <text x="100" y="150" textAnchor="middle" fill="#ffffff" fontSize="24" fontWeight="900">
+            <path
+              d="M100 48 C102.5 72 108 77.5 132 82 C108 86.5 102.5 92 100 116 C97.5 92 92 86.5 68 82 C92 77.5 97.5 72 100 48 Z"
+              fill="#fde047"
+            />
+            <circle cx="132" cy="54" r="5" fill="#f9a8d4" />
+            <text
+              x="100"
+              y="156"
+              textAnchor="middle"
+              fill="#ffffff"
+              fontSize="24"
+              fontWeight="900"
+              letterSpacing="0.4"
+            >
               JioHotstar
             </text>
           </g>
@@ -247,11 +304,36 @@ export const PlatformBrandMedallion: React.FC<{
       case 'sonyliv':
         return (
           <g>
-            <rect x="46" y="64" width="108" height="72" rx="20" fill="rgba(255,255,255,0.16)" stroke="#ffffff" strokeWidth="3.5" />
-            <text x="100" y="96" textAnchor="middle" fill="#fef3c7" fontSize="20" fontWeight="800" letterSpacing="3">
+            <rect
+              x="44"
+              y="56"
+              width="112"
+              height="84"
+              rx="22"
+              fill="rgba(15,23,42,0.42)"
+              stroke="#ffffff"
+              strokeWidth="4"
+            />
+            <text
+              x="100"
+              y="90"
+              textAnchor="middle"
+              fill="#fef08a"
+              fontSize="19"
+              fontWeight="800"
+              letterSpacing="4"
+            >
               SONY
             </text>
-            <text x="100" y="126" textAnchor="middle" fill="#ffffff" fontSize="34" fontWeight="900" letterSpacing="2">
+            <text
+              x="100"
+              y="126"
+              textAnchor="middle"
+              fill="#ffffff"
+              fontSize="38"
+              fontWeight="900"
+              letterSpacing="2"
+            >
               LIV
             </text>
           </g>
@@ -259,8 +341,26 @@ export const PlatformBrandMedallion: React.FC<{
       case 'zee5':
         return (
           <g>
-            <circle cx="100" cy="100" r="48" fill="none" stroke="rgba(255,255,255,0.88)" strokeWidth="5.5" strokeDasharray="210 40" />
-            <text x="100" y="114" textAnchor="middle" fill="#ffffff" fontSize="42" fontWeight="900">
+            <circle
+              cx="100"
+              cy="100"
+              r="58"
+              fill="rgba(15,23,42,0.34)"
+              stroke="#f472b6"
+              strokeWidth="6"
+              strokeDasharray="240 42"
+              strokeLinecap="round"
+            />
+            <circle
+              cx="100"
+              cy="100"
+              r="49"
+              fill="none"
+              stroke="#ffffff"
+              strokeWidth="3"
+              opacity="0.88"
+            />
+            <text x="100" y="114" textAnchor="middle" fill="#ffffff" fontSize="40" fontWeight="900" letterSpacing="1">
               ZEE5
             </text>
           </g>
@@ -268,9 +368,26 @@ export const PlatformBrandMedallion: React.FC<{
       case 'jiosaavn':
         return (
           <g>
-            <path d="M62 106c0-24 18-42 42-42 18 0 34 11 34 28 0 18-16 28-34 28-14 0-24-8-24-20" fill="none" stroke="#ffffff" strokeWidth="10" strokeLinecap="round" />
-            <circle cx="102" cy="100" r="10" fill="#fef08a" />
-            <text x="100" y="152" textAnchor="middle" fill="#ffffff" fontSize="22" fontWeight="900">
+            {/* Iconic JioSaavn Acoustic S-Wave Monogram */}
+            <circle cx="100" cy="84" r="42" fill="rgba(15,23,42,0.30)" stroke="rgba(255,255,255,0.65)" strokeWidth="3" />
+            <path
+              d="M78 96 C78 72 100 62 116 68 C126 72 126 84 114 88 L88 94 C76 98 76 112 92 114 C108 116 122 106 122 94"
+              fill="none"
+              stroke="#ffffff"
+              strokeWidth="9.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <circle cx="100" cy="84" r="6" fill="#fde047" />
+            <text
+              x="100"
+              y="154"
+              textAnchor="middle"
+              fill="#ffffff"
+              fontSize="24"
+              fontWeight="900"
+              letterSpacing="0.4"
+            >
               JioSaavn
             </text>
           </g>
@@ -278,27 +395,139 @@ export const PlatformBrandMedallion: React.FC<{
       case 'gaana':
         return (
           <g>
-            <circle cx="100" cy="96" r="34" fill="none" stroke="#ffffff" strokeWidth="10" />
-            <path d="M134 96v26c0 16-14 26-34 26-14 0-24-5-30-12" fill="none" stroke="#ffffff" strokeWidth="10" strokeLinecap="round" />
-            <circle cx="100" cy="96" r="10" fill="#fde047" />
+            <circle cx="100" cy="86" r="34" fill="none" stroke="#ffffff" strokeWidth="10" />
+            <path
+              d="M134 86v26c0 16-14 26-34 26-14 0-24-5-30-12"
+              fill="none"
+              stroke="#ffffff"
+              strokeWidth="10"
+              strokeLinecap="round"
+            />
+            <circle cx="100" cy="86" r="10" fill="#fde047" />
+            <text x="100" y="164" textAnchor="middle" fill="#ffffff" fontSize="22" fontWeight="900" letterSpacing="1">
+              gaana
+            </text>
           </g>
         );
       case 'mxplayer':
         return (
           <g>
-            <circle cx="100" cy="92" r="38" fill="rgba(255,255,255,0.18)" stroke="#ffffff" strokeWidth="5" />
-            <polygon points="90,74 122,92 90,110" fill="#ffffff" />
-            <text x="100" y="152" textAnchor="middle" fill="#ffffff" fontSize="22" fontWeight="900">
+            <circle cx="100" cy="88" r="40" fill="rgba(255,255,255,0.20)" stroke="#ffffff" strokeWidth="5.5" />
+            <polygon points="88,68 124,88 88,108" fill="#ffffff" />
+            <text x="100" y="154" textAnchor="middle" fill="#ffffff" fontSize="22" fontWeight="900" letterSpacing="1">
               MX PLAYER
+            </text>
+          </g>
+        );
+      case 'amazonmusic':
+        return (
+          <g>
+            <text x="100" y="96" textAnchor="middle" fill="#ffffff" fontSize="34" fontWeight="900" letterSpacing="0.5">
+              music
+            </text>
+            <path
+              d="M58 112 Q100 138 142 112"
+              fill="none"
+              stroke="#38bdf8"
+              strokeWidth="8"
+              strokeLinecap="round"
+            />
+            <path
+              d="M132 106 L146 112 L138 124"
+              fill="none"
+              stroke="#38bdf8"
+              strokeWidth="6.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <text x="100" y="154" textAnchor="middle" fill="#e0f2fe" fontSize="18" fontWeight="800" letterSpacing="2">
+              AMAZON
             </text>
           </g>
         );
       case 'wynkmusic':
         return (
           <g>
-            <path d="M56 76l16 48 20-34 20 34 16-48" fill="none" stroke="#ffffff" strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" />
-            <text x="100" y="152" textAnchor="middle" fill="#fecaca" fontSize="22" fontWeight="900">
+            <path
+              d="M54 72l17 48 21-34 21 34 17-48"
+              fill="none"
+              stroke="#ffffff"
+              strokeWidth="10"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <text x="100" y="152" textAnchor="middle" fill="#fef08a" fontSize="24" fontWeight="900" letterSpacing="2">
               WYNK
+            </text>
+          </g>
+        );
+      case 'saregama':
+        return (
+          <g>
+            <circle cx="100" cy="86" r="38" fill="rgba(15,23,42,0.34)" stroke="#fef08a" strokeWidth="4.5" />
+            <circle cx="100" cy="86" r="11" fill="#ffffff" />
+            <circle cx="100" cy="86" r="4" fill="#b45309" />
+            <text x="100" y="152" textAnchor="middle" fill="#ffffff" fontSize="22" fontWeight="900" letterSpacing="1">
+              SAREGAMA
+            </text>
+          </g>
+        );
+      case 'radiomirchi':
+        return (
+          <g>
+            <text x="100" y="96" textAnchor="middle" fill="#ffffff" fontSize="40" fontWeight="900">
+              98.3
+            </text>
+            <text x="100" y="128" textAnchor="middle" fill="#fde047" fontSize="22" fontWeight="900" letterSpacing="2">
+              MIRCHI
+            </text>
+          </g>
+        );
+      case 'allindiaradio':
+        return (
+          <g>
+            <path
+              d="M52 72c-12 14-12 36 0 50M148 72c12 14 12 36 0 50"
+              fill="none"
+              stroke="#fde047"
+              strokeWidth="6"
+              strokeLinecap="round"
+            />
+            <text x="100" y="106" textAnchor="middle" fill="#ffffff" fontSize="42" fontWeight="900" letterSpacing="2">
+              AIR
+            </text>
+            <text x="100" y="136" textAnchor="middle" fill="#bae6fd" fontSize="15" fontWeight="800" letterSpacing="2">
+              AKASHVANI
+            </text>
+          </g>
+        );
+      case 'sunnxt':
+        return (
+          <g>
+            <circle cx="100" cy="82" r="24" fill="#fde047" />
+            <path
+              d="M100 44v10M100 110v10M62 82h10M128 82h10M73 55l7 7M120 102l7 7M127 55l-7 7M80 102l-7 7"
+              stroke="#ffffff"
+              strokeWidth="5"
+              strokeLinecap="round"
+            />
+            <text x="100" y="152" textAnchor="middle" fill="#ffffff" fontSize="24" fontWeight="900" letterSpacing="1.5">
+              SUN NXT
+            </text>
+          </g>
+        );
+      case 'disneyplus':
+        return (
+          <g>
+            <path
+              d="M52 76 Q100 42 148 78"
+              fill="none"
+              stroke="#7dd3fc"
+              strokeWidth="5"
+              strokeLinecap="round"
+            />
+            <text x="100" y="116" textAnchor="middle" fill="#ffffff" fontSize="38" fontWeight="900">
+              Disney+
             </text>
           </g>
         );
@@ -339,9 +568,6 @@ export const PlatformBrandMedallion: React.FC<{
       height={size}
       viewBox="0 0 200 200"
       className="select-none pointer-events-none"
-      style={{
-        filter: `drop-shadow(0 12px 20px rgba(0,0,0,0.44)) drop-shadow(0 0 10px ${item.color}66)`,
-      }}
     >
       <defs>
         <radialGradient id={`${uid}_bg`} cx="32%" cy="24%" r="78%">
@@ -359,14 +585,11 @@ export const PlatformBrandMedallion: React.FC<{
           <stop offset="55%" stopColor="#ffffff" stopOpacity="0.08" />
           <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
         </radialGradient>
-        <filter id={`${uid}_glow`} x="-25%" y="-25%" width="150%" height="150%">
-          <feDropShadow dx="0" dy="4" stdDeviation="5" floodColor="#000000" floodOpacity="0.45" />
-        </filter>
       </defs>
 
       <circle cx="100" cy="100" r="90" fill={`url(#${uid}_bg)`} stroke={`url(#${uid}_rim)`} strokeWidth="4" />
       <circle cx="100" cy="100" r="80" fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth="1.6" />
-      <g filter={`url(#${uid}_glow)`}>{renderBrandVector()}</g>
+      <g>{renderBrandVector()}</g>
       <ellipse cx="100" cy="54" rx="64" ry="34" fill={`url(#${uid}_gloss)`} />
     </svg>
   );
@@ -572,16 +795,8 @@ export const PlatformWheel3D: React.FC<PlatformWheel3DProps> = ({
     );
   }
 
-  const rawOrbSize = portrait
-    ? Math.round(clamp(Math.min(stage.h * 0.68, stage.w * 0.80), 232, 396))
-    : Math.round(clamp(Math.min(stage.h * 0.79, stage.w * 0.40), 228, 456));
-
-  const labelZoneH = Math.round(clamp(rawOrbSize * 0.185, 48, 82));
-  const orbSize = Math.max(204, Math.min(rawOrbSize, Math.floor(stage.h - labelZoneH - 18)));
-  const itemW = orbSize;
-  const itemH = orbSize + labelZoneH;
-  const iconSize = Math.round(orbSize * 0.80);
-  const perCardPx = Math.max(76, orbSize * 0.34);
+  const metrics = computeWheelMetrics(stage.w, stage.h, portrait, 44);
+  const { orbSize, itemW, itemH, iconSize, wheelOffsetY, perCardPx, localPerspectivePx } = metrics;
 
   const handlePointerDown = (e: React.PointerEvent) => {
     if (disabled) return;
@@ -677,30 +892,13 @@ export const PlatformWheel3D: React.FC<PlatformWheel3DProps> = ({
     }
   };
 
-  const edgePad = Math.max(8, Math.round(stage.w * 0.01));
-  const s0 = 1.0;
-  const s1 = portrait ? 0.80 : 0.82;
-  const scaleStep = portrait ? 0.10 : 0.095;
-  const s4Est = Math.max(0.48, s1 - scaleStep * 3);
-  const outerProjHalf4 = 0.5 * orbSize * s4Est * 0.47;
-
-  // Match horizontal spacing directly to each orb's projected 3D width -> ZERO gaping space, ZERO deep burying
-  const screenHalfBudget = Math.max(orbSize * 0.78, stage.w * 0.5 - edgePad - outerProjHalf4);
-  const halfBudget = Math.min(screenHalfBudget, orbSize * (portrait ? 1.16 : 1.62));
-
-  const f1 = halfBudget * (portrait ? 0.44 : 0.415);
-  const restBudget = Math.max(orbSize * 0.40, halfBudget - f1);
-  const w2 = restBudget * 0.44;
-  const w3 = restBudget * 0.33;
-  const w4 = restBudget * 0.23;
-
-  const localPerspectivePx = Math.round(orbSize * 1.42);
-  const lean = clamp(-renderVel * 2.6, -9, 9);
   const activeRoundedIdx = mod(Math.round(renderPos), n);
+  const activeItem = items[activeRoundedIdx] || items[0];
 
   return (
     <div
       ref={stageRef}
+      data-testid="platform-wheel-stage"
       className="relative flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden touch-pan-y select-none cursor-grab active:cursor-grabbing"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
@@ -713,66 +911,33 @@ export const PlatformWheel3D: React.FC<PlatformWheel3DProps> = ({
         aria-hidden="true"
         className="pointer-events-none absolute left-1/2 -translate-x-1/2"
         style={{
-          top: `calc(50% + ${Math.round(orbSize * 0.36)}px)`,
-          width: Math.round(orbSize * 0.82),
-          height: Math.round(orbSize * 0.085),
+          top: `calc(50% + ${Math.round(orbSize * 0.35 + wheelOffsetY)}px)`,
+          width: Math.round(orbSize * 0.86),
+          height: Math.round(orbSize * 0.088),
           background:
-            'radial-gradient(ellipse 50% 50% at 50% 50%, rgba(0,0,0,0.38) 0%, rgba(0,0,0,0.08) 55%, rgba(0,0,0,0) 80%)',
+            'radial-gradient(ellipse 50% 50% at 50% 50%, rgba(0,0,0,0.40) 0%, rgba(0,0,0,0.08) 55%, rgba(0,0,0,0) 80%)',
         }}
       />
 
       <div className="relative w-full h-full">
         {items.map((item, i) => {
-          let u = i - renderPos;
-          if (n > 1) {
-            u -= n * Math.round(u / n);
-          }
-          const a = Math.abs(u);
+          const slot = computeWheelSlot(i, renderPos, renderVel, n, metrics, stage.w, portrait);
+          const a = slot.absOffset;
 
           // Render the 9 visible slots (-4..0..+4)
           if (a > 4.6) return null;
 
-          const sign = u < 0 ? -1 : 1;
-
-          const xL =
-            a <= 1
-              ? f1 * a
-              : a <= 2
-              ? f1 + w2 * (a - 1)
-              : a <= 3
-              ? f1 + w2 + w3 * (a - 2)
-              : f1 + w2 + w3 + w4 * clamp(a - 3, 0, 1.5);
-
-          const baseScale =
-            a < 1
-              ? s0 + (s1 - s0) * a
-              : Math.max(0.45, s1 - scaleStep * (a - 1));
-          const velSquash = 1 - Math.min(Math.abs(renderVel) * 0.008, 0.04);
-          const sc = baseScale * velSquash;
-
-          // Clean, unmistakable lighter 3D slant (38° -> 62°): never flat/straight, never crushed edge-on
-          const turnDeg =
-            a < 1 ? 38 * Math.pow(a, 0.72) : Math.min(62, 38 + 8.0 * (a - 1));
-          const rotY = -sign * turnDeg + lean * Math.min(1, a);
-          const rotX = 2.4 + Math.min(2.6, a * 0.75);
-          const arcLiftY = -Math.min(12, a * a * 1.15);
-
-          const baseAlpha = a < 1 ? 1 - 0.02 * a : Math.max(0.80, 0.98 - 0.05 * (a - 1));
-          const portraitFade = portrait && a > 2.2 ? clamp((3.0 - a) / 0.8, 0, 1) : 1;
-          const outerFade = a > 3.8 ? clamp((4.6 - a) / 0.8, 0, 1) : 1;
-          const opacity = clamp(baseAlpha * outerFade * portraitFade, 0, 1);
-
-          const zIndex = Math.round(200 - a * 30);
-          const isCenter = i === activeRoundedIdx && a < 0.35;
+          const { zIndex, opacity, isCenter } = slot;
           const showLabel = portrait ? isCenter : true;
           const labelOpacity = isCenter
             ? 1
-            : clamp(1 - Math.max(0, a - 1) * 0.14, 0.74, 0.96);
+            : clamp(1 - Math.max(0, a - 1) * 0.16, 0.72, 0.95);
 
           return (
             <button
               key={item.id}
               type="button"
+              data-wheel-slot={isCenter ? 'center' : 'flank'}
               onClick={() => {
                 if (disabled || performance.now() < suppressClickUntilRef.current) return;
                 if (i === activeRoundedIdx && a < 0.35) {
@@ -789,13 +954,13 @@ export const PlatformWheel3D: React.FC<PlatformWheel3DProps> = ({
                 width: itemW,
                 height: itemH,
                 marginLeft: -itemW / 2,
-                marginTop: -itemH / 2 + Math.round(labelZoneH * 0.05),
+                marginTop: -itemH / 2 + wheelOffsetY - 8,
                 zIndex,
                 opacity,
                 transform:
                   a < 0.001
-                    ? `perspective(${localPerspectivePx}px) rotateX(2.4deg) scale(1)`
-                    : `translate3d(${(sign * xL).toFixed(2)}px, ${arcLiftY.toFixed(1)}px, 0px) perspective(${localPerspectivePx}px) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) scale(${sc.toFixed(4)})`,
+                    ? `perspective(${localPerspectivePx}px) scale(1)`
+                    : `translate3d(${slot.x.toFixed(2)}px, ${slot.y.toFixed(1)}px, ${slot.z}px) perspective(${localPerspectivePx}px) rotateX(${slot.rotX.toFixed(2)}deg) rotateY(${slot.rotY.toFixed(2)}deg) rotateZ(${slot.rotZ.toFixed(2)}deg) scale(${slot.scale.toFixed(4)})`,
                 transformOrigin: 'center center',
               }}
               className="flex flex-col items-center justify-start text-white cursor-pointer focus-visible:outline-none will-change-transform"
@@ -944,75 +1109,79 @@ export const PlatformWheel3D: React.FC<PlatformWheel3DProps> = ({
                   >
                     {item.name}
                   </div>
-
-                  {isCenter && (
-                    <div
-                      className="relative mt-1.5 inline-flex items-center justify-center max-w-[340px]"
-                      style={{
-                        filter: `drop-shadow(0 6px 14px rgba(0,0,0,0.58)) drop-shadow(0 0 12px ${item.color}66)`,
-                      }}
-                    >
-                      <div
-                        className="p-[1.2px] max-w-full"
-                        style={{
-                          clipPath:
-                            'polygon(11px 0%, calc(100% - 11px) 0%, 100% 50%, calc(100% - 11px) 100%, 11px 100%, 0% 50%)',
-                          background: `linear-gradient(125deg, rgba(255,255,255,0.92) 0%, ${item.color}cc 32%, rgba(255,255,255,0.45) 55%, ${item.accent2}dd 82%, rgba(255,255,255,0.92) 100%)`,
-                        }}
-                      >
-                        <div
-                          className="relative px-4 py-[4px] flex items-center gap-2 overflow-hidden max-w-full"
-                          style={{
-                            clipPath:
-                              'polygon(10px 0%, calc(100% - 10px) 0%, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0% 50%)',
-                            background: `linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(15,23,42,0.34) 48%, ${item.color}2b 100%)`,
-                            backdropFilter: 'blur(12px) saturate(155%)',
-                            WebkitBackdropFilter: 'blur(12px) saturate(155%)',
-                          }}
-                        >
-                          <span
-                            aria-hidden="true"
-                            className="pointer-events-none absolute inset-x-3 top-0 h-[44%]"
-                            style={{
-                              background:
-                                'linear-gradient(180deg, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0) 100%)',
-                            }}
-                          />
-                          <span
-                            aria-hidden="true"
-                            className="relative z-10 w-[5px] h-[5px] rotate-45 shrink-0"
-                            style={{
-                              background: `linear-gradient(135deg, #ffffff, ${item.color})`,
-                              boxShadow: `0 0 8px ${item.color}`,
-                            }}
-                          />
-                          <span
-                            className="relative z-10 font-bold whitespace-nowrap truncate leading-tight text-white"
-                            style={{
-                              fontSize: Math.max(10.5, Math.min(13.5, Math.round(orbSize * 0.032))),
-                              letterSpacing: '0.04em',
-                              textShadow: '0 1.5px 6px rgba(0,0,0,0.9)',
-                            }}
-                          >
-                            {item.tag}
-                          </span>
-                          <span
-                            aria-hidden="true"
-                            className="relative z-10 w-[5px] h-[5px] rotate-45 shrink-0"
-                            style={{
-                              background: `linear-gradient(135deg, #ffffff, ${item.accent2})`,
-                              boxShadow: `0 0 8px ${item.accent2}`,
-                            }}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  )}
                 </div>
               )}
             </button>
           );
         })}
+      </div>
+
+      {/* Strictly Fixed-Size Stationary Crystal Subtitle Ribbon (matches HomeWheel3D — NEVER grows or shrinks!) */}
+      <div
+        data-testid="platform-wheel-fixed-pill"
+        className={`pointer-events-none absolute z-30 flex items-center justify-center ${
+          portrait ? 'left-[54px] right-[54px]' : 'left-1/2 -translate-x-1/2 w-[380px] max-w-[calc(100vw-270px)]'
+        }`}
+        style={{
+          bottom: variant === 'radio' ? '54px' : '4px',
+          filter: `drop-shadow(0 6px 14px rgba(0,0,0,0.58)) drop-shadow(0 0 12px ${activeItem.color}66)`,
+        }}
+      >
+        <div
+          className="w-full p-[1.2px] transition-colors duration-300"
+          style={{
+            clipPath:
+              'polygon(11px 0%, calc(100% - 11px) 0%, 100% 50%, calc(100% - 11px) 100%, 11px 100%, 0% 50%)',
+            background: `linear-gradient(125deg, rgba(255,255,255,0.92) 0%, ${activeItem.color}cc 32%, rgba(255,255,255,0.45) 55%, ${activeItem.accent2}dd 82%, rgba(255,255,255,0.92) 100%)`,
+          }}
+        >
+          <div
+            className="relative w-full h-[28px] sm:h-[31px] px-3.5 sm:px-5 flex items-center justify-center gap-1.5 sm:gap-2 overflow-hidden transition-colors duration-300"
+            style={{
+              clipPath:
+                'polygon(10px 0%, calc(100% - 10px) 0%, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0% 50%)',
+              background: `linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(15,23,42,0.40) 48%, ${activeItem.color}2b 100%)`,
+              backdropFilter: 'blur(12px) saturate(155%)',
+              WebkitBackdropFilter: 'blur(12px) saturate(155%)',
+            }}
+          >
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-3 top-0 h-[44%]"
+              style={{
+                background:
+                  'linear-gradient(180deg, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0) 100%)',
+              }}
+            />
+            <span
+              aria-hidden="true"
+              className="relative z-10 w-[5px] h-[5px] rotate-45 shrink-0"
+              style={{
+                background: `linear-gradient(135deg, #ffffff, ${activeItem.color})`,
+                boxShadow: `0 0 8px ${activeItem.color}`,
+              }}
+            />
+            <span
+              className="relative z-10 font-bold truncate leading-tight text-center text-white"
+              style={{
+                fontFamily: 'var(--font-sans)',
+                fontSize: portrait ? 10 : Math.max(11, Math.min(13.5, Math.round(orbSize * 0.031))),
+                letterSpacing: '0.04em',
+                textShadow: '0 1.5px 6px rgba(0,0,0,0.9)',
+              }}
+            >
+              {activeItem.tag}
+            </span>
+            <span
+              aria-hidden="true"
+              className="relative z-10 w-[5px] h-[5px] rotate-45 shrink-0"
+              style={{
+                background: `linear-gradient(135deg, #ffffff, ${activeItem.accent2})`,
+                boxShadow: `0 0 8px ${activeItem.accent2}`,
+              }}
+            />
+          </div>
+        </div>
       </div>
     </div>
   );

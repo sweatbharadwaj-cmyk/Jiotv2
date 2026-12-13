@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
+  Check,
   ChevronDown,
   ChevronUp,
   Disc3,
   Flame,
   Globe,
   Heart,
+  Layers,
   Loader2,
   Minus,
   Music2,
@@ -20,6 +22,7 @@ import {
   SkipBack,
   SkipForward,
   Sparkles,
+  Sun,
   Volume1,
   Volume2,
   VolumeX,
@@ -52,6 +55,8 @@ interface RadioHubViewProps {
   subFilters?: string[];
   selectedSubFilter?: string;
   onSelectSubFilter?: (sub: string) => void;
+  categorySubFiltersMap?: Record<string, string[]>;
+  categoryCounts?: Record<string, number>;
   topHeaderSlot?: React.ReactNode;
   onSelectCategory: (category: RadioCategoryId) => void;
   onSearchRadio: (query: string) => void;
@@ -69,6 +74,8 @@ function renderRadioCatIcon(cat: RadioCategoryId) {
   switch (cat) {
     case 'AIR':
       return <Radio className="w-4 h-4" />;
+    case 'Bhakti':
+      return <Sun className="w-4 h-4" />;
     case 'IndiaFM':
       return <Music2 className="w-4 h-4" />;
     case 'MusicTV':
@@ -122,6 +129,8 @@ export function RadioHubView({
   subFilters,
   selectedSubFilter = 'All',
   onSelectSubFilter,
+  categorySubFiltersMap,
+  categoryCounts,
   topHeaderSlot,
   onSelectCategory,
   onSearchRadio,
@@ -135,13 +144,23 @@ export function RadioHubView({
   onChangeVolume,
 }: RadioHubViewProps) {
   const [localQuery, setLocalQuery] = useState(searchQuery);
+  const [searchOpen, setSearchOpen] = useState(Boolean(searchQuery.trim()));
+  const [categoryDrawerOpen, setCategoryDrawerOpen] = useState(false);
   const [themeIndex, setThemeIndex] = useState(2);
   const [wingStyleIndex, setWingStyleIndex] = useState(1);
   const [fxFeedback, setFxFeedback] = useState<string | null>(null);
 
   const fxTimerRef = useRef<number | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const lastWheelTuneRef = useRef<number>(0);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const activeCategoryMeta =
+    RADIO_CATEGORIES.find((c) => c.id === selectedCategory) || RADIO_CATEGORIES[0];
+  const drawerSubFilters =
+    (categorySubFiltersMap && categorySubFiltersMap[selectedCategory]) ||
+    subFilters ||
+    [];
 
   const activePreset = getAcousticPreset(eqPresetId);
   const activeTheme = COSMIC_THEMES[themeIndex % COSMIC_THEMES.length];
@@ -241,114 +260,241 @@ export function RadioHubView({
         aria-hidden="true"
       />
 
-      {/* INLINE CRYSTAL RADIO SEARCH BAR WITH 100% ROUND 3D ORBS */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          const clean = localQuery.trim();
-          if (!clean) onClearSearch();
-          else onSearchRadio(clean);
-        }}
-        className="flex items-center gap-2 h-12 rounded-full crystal-sheer px-3.5 focus-within:border-white/95 shadow-[0_10px_24px_-12px_rgba(14,116,144,0.28)] transition-all"
+      {/* COMPACT TOOLBAR: SINGLE POLISHED "CATEGORIES" CRYSTAL PILL + COMPACT SEARCH ICON BUTTON */}
+      <div
+        data-testid="radio-toolbar"
+        className="flex items-center justify-between gap-2.5"
       >
-        <Radio className="w-4 h-4 text-rose-600 shrink-0" />
-        <input
-          type="search"
-          inputMode="search"
-          enterKeyHint="search"
-          autoComplete="off"
-          value={localQuery}
-          onChange={(e) => {
-            setLocalQuery(e.target.value);
-            if (!e.target.value.trim()) onClearSearch();
-          }}
-          placeholder="Search AIR, Star Sports, DD Sports, 9XM, Bhojpuri, Aaj Tak, BBC..."
-          className="flex-1 min-w-0 bg-transparent text-[16px] sm:text-sm font-medium text-[#0F172A] placeholder:text-slate-600 focus:outline-none select-text touch-auto"
-        />
-        {localQuery && (
-          <button
-            type="button"
-            onClick={() => {
-              setLocalQuery('');
-              onClearSearch();
-            }}
-            className="w-9 h-9 rounded-full crystal-orb text-slate-700 flex items-center justify-center shrink-0"
-            aria-label="Clear radio search"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        )}
         <button
-          type="submit"
-          disabled={isLoading || !localQuery.trim()}
-          className="w-9 h-9 rounded-full crystal-orb-active text-amber-950 flex items-center justify-center shrink-0 disabled:opacity-45"
-          aria-label="Search radio stations"
-          title="Search Radio Stations"
+          type="button"
+          data-testid="radio-category-picker-btn"
+          onClick={() => setCategoryDrawerOpen(true)}
+          aria-expanded={categoryDrawerOpen}
+          aria-haspopup="dialog"
+          className="h-11 pl-3 pr-4 rounded-full crystal-orb text-[#0F172A] flex items-center gap-2.5 shadow-[0_10px_24px_-10px_rgba(14,116,144,0.34)] cursor-pointer active:scale-[0.98] transition-transform min-w-0 max-w-[calc(100%-56px)]"
         >
-          {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowRight className="w-4 h-4" />}
+          <span className="w-7 h-7 rounded-full crystal-orb-active text-amber-950 flex items-center justify-center shrink-0">
+            {renderRadioCatIcon(selectedCategory)}
+          </span>
+          <span className="flex items-center gap-1.5 min-w-0">
+            <span className="text-xs sm:text-[13px] font-black tracking-tight text-slate-900 truncate">
+              Categories · {activeCategoryMeta.label}
+            </span>
+            {selectedSubFilter && selectedSubFilter !== 'All' && (
+              <span className="text-[10.5px] font-extrabold text-amber-950 bg-amber-300/60 px-2 py-0.5 rounded-full whitespace-nowrap shrink-0">
+                {selectedSubFilter}
+              </span>
+            )}
+          </span>
+          <ChevronDown className="w-4 h-4 text-slate-700 shrink-0" />
         </button>
-      </form>
 
-      {/* 100% ROUND 3D CRYSTAL RADIO CATEGORY ORBS */}
-      <div className="flex items-start gap-3 overflow-x-auto no-scrollbar px-1 py-1.5">
-        {RADIO_CATEGORIES.map((cat) => {
-          const active = selectedCategory === cat.id && !searchQuery.trim();
-          return (
+        <button
+          type="button"
+          data-testid="radio-search-toggle"
+          onClick={() => {
+            setSearchOpen((open) => {
+              const next = !open;
+              if (next) {
+                window.setTimeout(() => searchInputRef.current?.focus(), 40);
+              } else if (!localQuery.trim()) {
+                onClearSearch();
+              }
+              return next;
+            });
+          }}
+          aria-label="Toggle radio search"
+          aria-expanded={searchOpen}
+          title="Search Radio Stations"
+          className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-all active:scale-95 ${
+            searchOpen || searchQuery.trim()
+              ? 'crystal-orb-active text-amber-950'
+              : 'crystal-orb text-[#0F172A]'
+          }`}
+        >
+          {searchOpen ? <X className="w-4 h-4" /> : <Search className="w-4 h-4" />}
+        </button>
+      </div>
+
+      {/* COMPACT EXPANDABLE SEARCH INPUT (HIDDEN UNTIL SEARCH ICON IS CLICKED) */}
+      {(searchOpen || Boolean(searchQuery.trim())) && (
+        <form
+          data-testid="radio-search-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const clean = localQuery.trim();
+            if (!clean) onClearSearch();
+            else onSearchRadio(clean);
+          }}
+          className="flex items-center gap-2 h-11 rounded-full crystal-sheer px-3.5 focus-within:border-white/95 shadow-[0_10px_24px_-12px_rgba(14,116,144,0.28)] transition-all"
+        >
+          <Search className="w-4 h-4 text-rose-600 shrink-0" />
+          <input
+            ref={searchInputRef}
+            type="search"
+            inputMode="search"
+            enterKeyHint="search"
+            autoComplete="off"
+            value={localQuery}
+            onChange={(e) => {
+              setLocalQuery(e.target.value);
+              if (!e.target.value.trim()) onClearSearch();
+              else onSearchRadio(e.target.value);
+            }}
+            placeholder="Search AIR, Bhakti, 9XM, Aaj Tak, DD Sports, BBC..."
+            className="flex-1 min-w-0 bg-transparent text-[15px] sm:text-sm font-medium text-[#0F172A] placeholder:text-slate-600 focus:outline-none select-text touch-auto"
+          />
+          {localQuery && (
             <button
-              key={cat.id}
               type="button"
               onClick={() => {
                 setLocalQuery('');
-                onSelectCategory(cat.id);
+                onClearSearch();
               }}
-              className="group flex flex-col items-center gap-1 shrink-0 min-w-[60px] cursor-pointer"
-              aria-label={cat.label}
-              title={cat.label}
+              className="w-8 h-8 rounded-full crystal-orb text-slate-700 flex items-center justify-center shrink-0 cursor-pointer"
+              aria-label="Clear radio search"
             >
-              <span
-                className={`w-11 h-11 rounded-full flex items-center justify-center transition-all ${
-                  active
-                    ? 'crystal-orb-active text-amber-950 scale-105'
-                    : 'crystal-orb text-[#0F172A] group-hover:scale-105'
-                }`}
-              >
-                {renderRadioCatIcon(cat.id)}
-              </span>
-              <span
-                className={`text-[10.5px] font-extrabold leading-tight whitespace-nowrap ${
-                  active ? 'text-amber-950' : 'text-slate-800'
-                }`}
-              >
-                {cat.shortLabel}
-              </span>
+              <X className="w-3.5 h-3.5" />
             </button>
-          );
-        })}
-      </div>
+          )}
+          <button
+            type="submit"
+            disabled={isLoading || !localQuery.trim()}
+            className="w-8 h-8 rounded-full crystal-orb-active text-amber-950 flex items-center justify-center shrink-0 disabled:opacity-45 cursor-pointer"
+            aria-label="Search radio stations"
+            title="Search Radio Stations"
+          >
+            {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowRight className="w-4 h-4" />}
+          </button>
+        </form>
+      )}
 
-      {/* Contextual Sub-Filters (Hindi/English/Regional News, Indian Cricket, Bhojpuri Music TV, AIR) */}
-      {subFilters && subFilters.length > 1 && onSelectSubFilter && (
+      {/* POLISHED CATEGORIES & SUB-CATEGORIES PICKER MODAL */}
+      {categoryDrawerOpen && (
         <div
-          aria-label="Radio sub-categories"
-          className="flex items-center gap-2 overflow-x-auto no-scrollbar px-1 pb-0.5"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Radio Categories and Sub-Categories"
+          data-testid="radio-category-drawer"
+          className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-md"
+          onClick={() => setCategoryDrawerOpen(false)}
         >
-          {subFilters.map((sub) => {
-            const active = selectedSubFilter === sub;
-            return (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="menu-glass-shell w-full max-w-lg rounded-[28px] p-5 text-white max-h-[84vh] overflow-y-auto crystal-scroll space-y-4 border border-white/30"
+          >
+            <div className="flex items-center justify-between pb-2.5 border-b border-white/20">
+              <div className="flex items-center gap-2.5">
+                <span className="w-9 h-9 rounded-full crystal-orb flex items-center justify-center text-amber-200">
+                  <Layers className="w-4 h-4" />
+                </span>
+                <div>
+                  <h3 className="text-sm sm:text-base font-black tracking-wide uppercase text-white">
+                    Radio Categories
+                  </h3>
+                  <p className="text-[11px] font-semibold text-white/75">
+                    All India Radio · Bhakti · India FM · Music TV · News · Sports · World
+                  </p>
+                </div>
+              </div>
               <button
-                key={sub}
                 type="button"
-                onClick={() => onSelectSubFilter(sub)}
-                className={`h-8 px-3.5 rounded-full text-xs font-extrabold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                  active
-                    ? 'crystal-orb-active text-amber-950'
-                    : 'crystal-sheer text-[#0F172A] hover:bg-white/45'
-                }`}
+                onClick={() => setCategoryDrawerOpen(false)}
+                aria-label="Close categories"
+                className="crystal-orb w-8 h-8 rounded-full flex items-center justify-center text-white cursor-pointer"
               >
-                {sub}
+                <X className="w-4 h-4" />
               </button>
-            );
-          })}
+            </div>
+
+            {/* Category Cards Grid */}
+            <div className="grid grid-cols-2 gap-2">
+              {RADIO_CATEGORIES.map((cat) => {
+                const active = selectedCategory === cat.id && !searchQuery.trim();
+                const count = categoryCounts ? categoryCounts[cat.id] : undefined;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    data-testid={`radio-cat-opt-${cat.id}`}
+                    onClick={() => {
+                      setLocalQuery('');
+                      onSelectCategory(cat.id);
+                      const subs = categorySubFiltersMap?.[cat.id] || [];
+                      if (subs.length <= 1) {
+                        setCategoryDrawerOpen(false);
+                      }
+                    }}
+                    className={`rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-left border transition-all cursor-pointer ${
+                      active
+                        ? 'bg-gradient-to-r from-amber-400/90 to-orange-500/90 border-white text-slate-950 shadow-lg'
+                        : 'bg-white/10 hover:bg-white/18 border-white/20 text-white'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
+                          active ? 'bg-white/85 text-amber-900' : 'bg-white/15 text-amber-200'
+                        }`}
+                      >
+                        {renderRadioCatIcon(cat.id)}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-xs font-black truncate">{cat.label}</div>
+                        {typeof count === 'number' && (
+                          <div className={`text-[10px] font-bold ${active ? 'text-slate-900/80' : 'text-white/65'}`}>
+                            {count} channels
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    {active && <Check className="w-4 h-4 shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Sub-Categories Section inside Modal */}
+            {drawerSubFilters.length > 1 && onSelectSubFilter && (
+              <div className="pt-2 border-t border-white/20 space-y-2">
+                <div className="text-[11px] font-black uppercase tracking-wider text-cyan-200">
+                  {activeCategoryMeta.label} Sub-Categories
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {drawerSubFilters.map((sub) => {
+                    const active = selectedSubFilter === sub;
+                    return (
+                      <button
+                        key={sub}
+                        type="button"
+                        onClick={() => {
+                          onSelectSubFilter(sub);
+                          setCategoryDrawerOpen(false);
+                        }}
+                        className={`h-8 px-3.5 rounded-full text-xs font-black border transition-all cursor-pointer ${
+                          active
+                            ? 'bg-cyan-400 text-slate-950 border-white shadow'
+                            : 'bg-white/12 hover:bg-white/22 text-white border-white/25'
+                        }`}
+                      >
+                        {sub}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="pt-1 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setCategoryDrawerOpen(false)}
+                className="crystal-3d-btn h-9 px-5 rounded-full text-xs font-black uppercase tracking-wider text-white cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

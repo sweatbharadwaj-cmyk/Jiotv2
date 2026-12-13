@@ -27,6 +27,7 @@ import { PRIVATE_DNS_PRESETS } from '../data/presets';
 import { QUICK_INTEREST_TOPICS, type VideoItem } from '../data/videos';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import type { UserInterestProfile } from '../lib/recommendEngine';
+import type { YouTubeSubscriptionItem } from '../../services/googleYouTubeAuth';
 import type { AspectMode } from './MxVideoPlayer';
 
 export interface UserAccount {
@@ -57,6 +58,11 @@ interface YouSettingsDrawerProps {
   open: boolean;
   onClose: () => void;
   account: UserAccount | null;
+  googleAccessToken?: string | null;
+  youtubeSubs?: YouTubeSubscriptionItem[];
+  youtubeLiked?: VideoItem[];
+  loadingYtLibrary?: boolean;
+  onSelectYouTubeChannel?: (channelTitle: string) => void;
   authLoading: boolean;
   authError: string | null;
   cloudSyncing: boolean;
@@ -110,6 +116,11 @@ export function YouSettingsDrawer({
   open,
   onClose,
   account,
+  googleAccessToken = null,
+  youtubeSubs = [],
+  youtubeLiked = [],
+  loadingYtLibrary = false,
+  onSelectYouTubeChannel,
   authLoading,
   authError,
   cloudSyncing,
@@ -349,6 +360,89 @@ export function YouSettingsDrawer({
                 {authError && (
                   <div className="rounded-xl bg-rose-500/15 border border-rose-300/60 px-3 py-2 text-xs font-semibold text-rose-900">
                     {authError}
+                  </div>
+                )}
+
+                {account && (loadingYtLibrary || youtubeSubs.length > 0 || youtubeLiked.length > 0 || !googleAccessToken) && (
+                  <div className="pt-3 border-t border-white/50 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold text-[#0F172A]">
+                        Live YouTube Library ({youtubeSubs.length} Channels · {youtubeLiked.length} Liked)
+                      </span>
+                      {!googleAccessToken && (
+                        <button
+                          type="button"
+                          onClick={onSignInGoogle}
+                          disabled={authLoading}
+                          className="px-3 py-1 rounded-full polish-3d-pill-active text-[11px] font-extrabold text-amber-950 cursor-pointer"
+                        >
+                          Sync YouTube Data
+                        </button>
+                      )}
+                    </div>
+
+                    {loadingYtLibrary && (
+                      <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-700" />
+                        <span>Loading your subscribed channels &amp; liked videos...</span>
+                      </div>
+                    )}
+
+                    {youtubeSubs.length > 0 && (
+                      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                        {youtubeSubs.map((sub) => (
+                          <button
+                            key={sub.id}
+                            type="button"
+                            onClick={() => onSelectYouTubeChannel?.(sub.title)}
+                            className="px-2.5 py-1.5 rounded-full polish-3d-pill flex items-center gap-1.5 shrink-0 cursor-pointer"
+                          >
+                            {sub.thumbnail && (
+                              <img
+                                src={sub.thumbnail}
+                                alt={sub.title}
+                                referrerPolicy="no-referrer"
+                                className="w-5 h-5 rounded-full object-cover"
+                              />
+                            )}
+                            <span className="text-[11px] font-bold text-[#0F172A] max-w-[120px] truncate">
+                              {sub.title}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {youtubeLiked.length > 0 && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {youtubeLiked.slice(0, 6).map((vid) => (
+                          <button
+                            key={vid.id}
+                            type="button"
+                            onClick={() => {
+                              onClose();
+                              onSelectHistoryVideo(vid);
+                            }}
+                            className="p-2 rounded-xl bg-white/30 hover:bg-white/50 border border-white/60 flex items-center gap-2.5 text-left cursor-pointer"
+                          >
+                            <img
+                              src={vid.thumbnail}
+                              alt={vid.title}
+                              referrerPolicy="no-referrer"
+                              className="w-16 aspect-video rounded-lg object-cover shrink-0"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="text-[11px] font-bold text-[#0F172A] line-clamp-2">
+                                {vid.title}
+                              </div>
+                              <div className="text-[10px] text-slate-600 truncate">
+                                {vid.channel}
+                              </div>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
               </section>
