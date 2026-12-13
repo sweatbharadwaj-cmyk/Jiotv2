@@ -826,7 +826,7 @@ export const PlatformWheel3D: React.FC<PlatformWheel3DProps> = ({
     );
   }
 
-  const metrics = computeWheelMetrics(stage.w, stage.h, portrait, variant === 'radio' ? 112 : 72);
+  const metrics = computeWheelMetrics(stage.w, stage.h, portrait, variant === 'radio' ? 98 : portrait ? 44 : 48);
   const { orbSize, itemW, itemH, iconSize, wheelOffsetY, perCardPx, localPerspectivePx } = metrics;
 
   const handlePointerDown = (e: React.PointerEvent) => {

@@ -205,7 +205,7 @@ export const HomeWheel3D: React.FC<HomeWheel3DProps> = ({
   // ============================================================================
   // ENLARGED HERO + DRAMATIC 3D GEOMETRIC SLANT (SHARED ACROSS ALL 360° WHEELS)
   // ============================================================================
-  const metrics = computeWheelMetrics(stage.w, stage.h, portrait, 72);
+  const metrics = computeWheelMetrics(stage.w, stage.h, portrait, portrait ? 44 : 48);
   const { orbSize, itemW, itemH, iconSize, wheelOffsetY, perCardPx, localPerspectivePx } = metrics;
 
   const handlePointerDown = (e: React.PointerEvent) => {

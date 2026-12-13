@@ -24,14 +24,16 @@ export interface WheelSlotTransform {
 }
 
 export interface ProjectedOrbBounds {
-  /** Projected half-width from orb center toward the screen center (closer edge in perspective) */
+  /** Projected half-width from orb center toward the screen center (receded inner edge for inward tilt) */
   innerHalf: number;
-  /** Projected half-width from orb center toward the outer screen edge (receded edge in perspective) */
+  /** Projected half-width from orb center toward the outer screen edge (closer outer edge for inward tilt) */
   outerHalf: number;
   /** Total visible horizontal width on screen after 3D Y-rotation + perspective */
   totalWidth: number;
-  /** Projected vertical height of the closer inner edge after 3D perspective */
+  /** Projected vertical height of the taller outer edge after 3D perspective */
   nearEdgeHeight: number;
+  /** Projected vertical height of the shorter receded inner edge after 3D perspective */
+  farEdgeHeight: number;
 }
 
 export function clampWheel(v: number, lo: number, hi: number): number {
@@ -42,20 +44,24 @@ export function modWheel(i: number, n: number): number {
   return ((i % n) + n) % n;
 }
 
-// Smooth, bold vertical height staircase across slots 0 -> ±1 -> ±2 -> ±3 -> ±4
-// Calibrated with PERSPECTIVE_RATIO = 2.6 so ±1's near edge projects strictly shorter (~91%) than Center!
-const WING_SCALES = [1.0, 0.82, 0.73, 0.65, 0.58] as const;
+// Commanding hero center orb with bold, strictly descending 3D height staircase across ±1 -> ±4
+const WING_SCALES = [1.0, 0.72, 0.58, 0.47, 0.38] as const;
 
-// Dramatic inward 3D CoverFlow tilt angles (deg) so every pill stays tall vertically
-// while foreshortening horizontally so ALL adjacent pills remain clearly visible side-by-side.
-const WING_TILT_DEGS = [0, 42, 54, 62, 67] as const;
+// Unmistakable dramatic inward 3D CoverFlow tilt angles (deg):
+// Left wing tilts +rotY (facing right toward center's left shoulder),
+// Right wing tilts -rotY (facing left toward center's right shoulder).
+const WING_TILT_DEGS = [0, 48, 58, 65, 70] as const;
 
-// Snug rim-kiss fractions per slot: zero empty gap beside center AND ~86–90% visible face on EVERY wing pill!
-const WING_TUCK_FRACS = [0, 0.16, 0.11, 0.1, 0.09] as const;
-const PERSPECTIVE_RATIO = 2.6;
+// Tight architectural 3D perspective (1.65x orbSize) so every tilted pill shows crisp
+// 3D trapezoid foreshortening (shorter inner edge tucked toward shoulder, taller outer edge)
+// rather than looking flat/straight.
+const PERSPECTIVE_RATIO = 1.65;
 
 /**
- * Exact 3D perspective projection of an orb rotated inward by `turnDeg` around Y.
+ * Exact 3D perspective projection of an orb tilted INWARD by `turnDeg` around Y
+ * (`rotY = -sign * turnDeg`):
+ * - The INNER edge (facing center's shoulder) recedes into -Z (`farFactor`), appearing narrower & shorter.
+ * - The OUTER edge (toward the viewport border) leans forward into +Z (`nearFactor`), appearing taller.
  */
 export function projectOrbHorizontalBounds(
   orbSize: number,
@@ -69,89 +75,95 @@ export function projectOrbHorizontalBounds(
   const dz = radius * Math.sin(rad);
   const nearFactor = perspectivePx / Math.max(1, perspectivePx - dz);
   const farFactor = perspectivePx / Math.max(1, perspectivePx + dz);
-  const innerHalf = dx * nearFactor;
-  const outerHalf = dx * farFactor;
+  const innerHalf = dx * farFactor;
+  const outerHalf = dx * nearFactor;
   return {
     innerHalf,
     outerHalf,
     totalWidth: innerHalf + outerHalf,
     nearEdgeHeight: orbSize * scale * nearFactor,
+    farEdgeHeight: orbSize * scale * farFactor,
   };
 }
 
 /**
- * Precomputed normalized center-to-center step factors (in multiples of `orbSize`)
- * derived directly from exact 3D perspective bounds so NO pill ever hides behind its neighbor
- * and NO ugly empty gaps open between pills on any viewport.
+ * Computes the adaptive shoulder-queue center positions for slots 0..4 so:
+ * 1. The Center Pill NEVER has to shrink just to squeeze outer pills on screen.
+ * 2. Every wing pill (±1..±4) stands snugly behind the shoulder of the pill ahead of it,
+ *    always exposing 45%..76% of its tilted 3D face (never buried, never separated by hollow gaps).
+ * 3. All visible pills fill the viewport edge-to-edge cleanly across Desktop, Laptop, Tablet & Mobile.
  */
-function buildNormalizedWingLayout() {
+function computeWingQueueSteps(
+  orbSize: number,
+  localPerspectivePx: number,
+  stageW: number,
+  portrait: boolean
+): { steps: number[]; exposedFrac: number } {
   const bounds = WING_SCALES.map((s, idx) =>
-    projectOrbHorizontalBounds(1, s, WING_TILT_DEGS[idx], PERSPECTIVE_RATIO)
+    projectOrbHorizontalBounds(orbSize, s, WING_TILT_DEGS[idx], localPerspectivePx)
   );
-  const steps: number[] = [0];
-  const xPos: number[] = [0];
-  for (let k = 1; k < WING_SCALES.length; k++) {
-    const tuck = WING_TUCK_FRACS[k] ?? 0.1;
-    const step =
-      bounds[k - 1].outerHalf + bounds[k].innerHalf - tuck * bounds[k].totalWidth;
-    steps.push(step);
-    xPos.push(xPos[k - 1] + step);
-  }
-  const outerEdgeSpan = xPos.map((x, idx) => x + bounds[idx].outerHalf);
-  return { bounds, steps, xPos, outerEdgeSpan };
-}
 
-const WING_LAYOUT = buildNormalizedWingLayout();
+  const fitSlots = portrait ? (stageW >= 580 ? 2 : 1) : stageW >= 1160 ? 4 : 3;
+  const edgePad = Math.max(6, Math.round(stageW * 0.006));
+  const halfStage = Math.max(120, stageW * 0.5 - edgePad);
+  const availableWingW = Math.max(orbSize * 0.22, halfStage - orbSize * 0.5);
+
+  let fitWidthSum = 0;
+  for (let k = 1; k <= fitSlots; k++) {
+    fitWidthSum += bounds[k].totalWidth;
+  }
+
+  const idealExposed = fitWidthSum > 0 ? availableWingW / fitWidthSum : 0.6;
+  const exposedFrac = clampWheel(idealExposed, 0.45, 0.76);
+
+  const xPos: number[] = [0];
+  const steps: number[] = [0];
+  let prevOuterEdge = orbSize * 0.5;
+
+  for (let k = 1; k < WING_SCALES.length; k++) {
+    const currOuterEdge = prevOuterEdge + exposedFrac * bounds[k].totalWidth;
+    const xk = currOuterEdge - bounds[k].outerHalf;
+    steps.push(Math.max(orbSize * 0.08, xk - xPos[k - 1]));
+    xPos.push(xPos[k - 1] + steps[k]);
+    prevOuterEdge = xPos[k] + bounds[k].outerHalf;
+  }
+
+  return { steps, exposedFrac };
+}
 
 /**
  * Computes responsive hero orb dimensions & stage metrics shared across
  * Home, S.OTT+, S.Music+, and Radio 360° wheels.
  *
- * Sizes the center orb directly from the exact 3D projected span of the visible wing chain:
- * - Desktop / Laptop (>= 1160px): fits all 9 tilted pills (-4..0..+4) cleanly edge-to-edge
- * - Tablet Landscape (640..1159px, !portrait): fits 7 bold pills (-3..0..+3) edge-to-edge with ±4 framing
- * - Tablet Portrait (>= 580px, portrait): fits 5 bold pills (-2..0..+2) edge-to-edge with ±3 framing
- * - Mobile Portrait (< 580px, portrait): bold hero + crisp tilted ±1 flanks
+ * Vertical-first hero sizing:
+ * - Expands the Center Pill to ~97% of the available height between the top Watch bar
+ *   and the bottom name pill (e.g. `YT TV`) so it visually kisses both with zero wasted air!
+ * - Only caps horizontally on narrower tablet/phone aspect ratios so flanking tilted pills
+ *   always remain cleanly visible on both sides.
  */
 export function computeWheelMetrics(
   stageW: number,
   stageH: number,
   portrait: boolean,
-  reserveBottomPx = 68
+  reserveBottomPx = 48
 ): WheelStageMetrics {
-  const bottomSafePx = Math.max(66, reserveBottomPx);
-  const topSafePx = 16;
-  const maxOrbH = Math.max(176, Math.floor(stageH - bottomSafePx - topSafePx));
-  const edgePad = Math.max(8, Math.round(stageW * 0.008));
-  const halfStage = Math.max(120, stageW * 0.5 - edgePad);
+  const bottomSafePx = Math.max(44, reserveBottomPx);
+  const topSafePx = portrait ? 6 : 4;
+  const maxOrbH = Math.max(184, Math.floor(stageH - bottomSafePx - topSafePx));
 
-  let widthFittedOrb: number;
-  if (portrait) {
-    if (stageW >= 580) {
-      // Tablet portrait (e.g. 768x1024, 820x1180): fit -2..0..+2 completely without crowding!
-      const span2 = WING_LAYOUT.outerEdgeSpan[2];
-      widthFittedOrb = Math.round(clampWheel(halfStage / span2, 200, 324));
-    } else {
-      // Phone portrait (e.g. 390x844): bold commanding hero + clearly visible tilted ±1 flanks
-      widthFittedOrb = Math.round(clampWheel(stageW * 0.57, 198, 252));
-    }
-  } else if (stageW >= 1160) {
-    // Desktop & Laptop: fit all 9 tilted pills (-4..0..+4) edge-to-edge with ~88% visibility on each!
-    const span4 = WING_LAYOUT.outerEdgeSpan[4];
-    widthFittedOrb = Math.round(clampWheel(halfStage / span4, 270, 424));
-  } else {
-    // Tablet Landscape (e.g. 768..1159px): fit 7 bold tilted pills (-3..0..+3) cleanly without cramming!
-    const span3 = WING_LAYOUT.outerEdgeSpan[3];
-    widthFittedOrb = Math.round(clampWheel(halfStage / span3, 220, 344));
-  }
+  const widthCap = portrait
+    ? stageW >= 580
+      ? Math.round(stageW * 0.58)
+      : Math.round(stageW * 0.66)
+    : Math.round(stageW * 0.50);
 
-  const rawOrbSize = Math.min(Math.round(maxOrbH * 0.92), widthFittedOrb);
+  const rawOrbSize = Math.min(Math.round(maxOrbH * 0.975), widthCap);
   const labelZoneH = 0;
-  const orbSize = Math.max(172, Math.min(rawOrbSize, maxOrbH));
+  const orbSize = Math.max(180, Math.min(rawOrbSize, maxOrbH));
   const itemW = orbSize;
   const itemH = orbSize;
   const iconSize = Math.round(orbSize * 0.8);
-  const perCardPx = Math.max(82, orbSize * 0.42);
+  const perCardPx = Math.max(88, orbSize * 0.36);
   const localPerspectivePx = Math.round(orbSize * PERSPECTIVE_RATIO);
   const wheelOffsetY = -Math.round((bottomSafePx - topSafePx) / 2);
 
@@ -168,10 +180,10 @@ export function computeWheelMetrics(
 }
 
 /**
- * Exact 3D CoverFlow wing slot transform:
- * - Zero buried pills: every tilted pill (±1..±4) exposes 84–91% of its projected face!
- * - Zero ugly gaps: snug rim kiss keeps every adjacent orb connected without hollow gaps!
- * - Strictly descending visual height: center > ±1 > ±2 > ±3 > ±4 even after 3D perspective!
+ * Exact 3D CoverFlow Shoulder-Queue slot transform:
+ * - Center pill faces dead straight and fills the full vertical stage between top Watch & bottom pill.
+ * - Left & right wing pills (±1..±4) tilt sharply INWARD toward the shoulder of the pill ahead of them.
+ * - Every tilted pill stays 45%..76% exposed with strictly descending 3D visual height.
  */
 export function computeWheelSlot(
   index: number,
@@ -182,7 +194,7 @@ export function computeWheelSlot(
   stageW: number,
   portrait: boolean
 ): WheelSlotTransform {
-  const { orbSize } = metrics;
+  const { orbSize, localPerspectivePx } = metrics;
   let u = index - renderPos;
   if (totalItems > 1) {
     u -= totalItems * Math.round(u / totalItems);
@@ -198,15 +210,16 @@ export function computeWheelSlot(
       ? s1 + (s2 - s1) * (a - 1)
       : a <= 3
       ? s2 + (s3 - s2) * (a - 2)
-      : Math.max(0.5, s3 + (s4 - s3) * clampWheel(a - 3, 0, 1.4));
+      : Math.max(0.32, s3 + (s4 - s3) * clampWheel(a - 3, 0, 1.4));
 
   const velSquash = 1 - Math.min(Math.abs(renderVel) * 0.006, 0.03);
   const scale = baseScale * velSquash;
 
-  const d1 = orbSize * WING_LAYOUT.steps[1];
-  const d2 = orbSize * WING_LAYOUT.steps[2];
-  const d3 = orbSize * WING_LAYOUT.steps[3];
-  const d4 = orbSize * WING_LAYOUT.steps[4];
+  const { steps } = computeWingQueueSteps(orbSize, localPerspectivePx, stageW, portrait);
+  const d1 = steps[1];
+  const d2 = steps[2];
+  const d3 = steps[3];
+  const d4 = steps[4];
 
   const xL =
     a <= 1
@@ -221,18 +234,20 @@ export function computeWheelSlot(
   const [t0, t1, t2, t3, t4] = WING_TILT_DEGS;
   const turnDeg =
     a <= 1
-      ? t0 + (t1 - t0) * Math.pow(a, 0.85)
+      ? t0 + (t1 - t0) * Math.pow(a, 0.82)
       : a <= 2
       ? t1 + (t2 - t1) * (a - 1)
       : a <= 3
       ? t2 + (t3 - t2) * (a - 2)
-      : Math.min(69, t3 + (t4 - t3) * (a - 3));
+      : Math.min(72, t3 + (t4 - t3) * (a - 3));
 
+  // Inward CoverFlow rotation: left wing (sign=-1) -> +rotY (turns right toward center);
+  // right wing (sign=+1) -> -rotY (turns left toward center).
   const rotY = a < 0.001 ? 0 : -sign * turnDeg + lean * Math.min(1, a);
-  const rotX = a < 0.001 ? 0 : 1.0 + Math.min(1.8, a * 0.45);
+  const rotX = a < 0.001 ? 0 : 1.2 + Math.min(2.0, a * 0.5);
   const rotZ = 0;
   const arcLiftY = 0;
-  const depthZ = a < 0.001 ? 0 : -Math.round(Math.min(130, a * 28));
+  const depthZ = a < 0.001 ? 0 : -Math.round(Math.min(150, a * 34));
 
   const baseAlpha = a < 1 ? 1 - 0.02 * a : Math.max(0.84, 0.98 - 0.04 * (a - 1));
   const isPhonePortrait = portrait && stageW < 580;
