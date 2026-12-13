@@ -30,28 +30,33 @@
    Pure transparent crystal glass with bright white specular rims & top gloss
    ============================================================================ */
 
-/* Top 5 Ultra-Clear 3D Sculpted Refractive Optical Glass Cards (Pure 3D Sheesha Crystal!) */
+/* Top 5 Ultra-Polished 8D Sculpted Liquid-Crystal 3D Jewel Cards with Sleek Beveled Neon Corners */
 .crystal-glass {
   position: relative;
   overflow: hidden;
   background: linear-gradient(
-    162deg,
+    158deg,
     rgba(255, 255, 255, 0.24) 0%,
-    rgba(255, 255, 255, 0.05) 38%,
-    rgba(255, 255, 255, 0.02) 68%,
-    rgba(255, 255, 255, 0.16) 100%
+    rgba(255, 255, 255, 0.06) 38%,
+    rgba(15, 23, 42, 0.14) 70%,
+    rgba(255, 255, 255, 0.18) 100%
   );
-  backdrop-filter: blur(8px) saturate(175%) brightness(1.06);
-  -webkit-backdrop-filter: blur(8px) saturate(175%) brightness(1.06);
-  border: 1.6px solid rgba(255, 255, 255, 0.90);
+  backdrop-filter: blur(14px) saturate(190%) brightness(1.07);
+  -webkit-backdrop-filter: blur(14px) saturate(190%) brightness(1.07);
+  border: 1px solid rgba(255, 255, 255, 0.36);
   box-shadow:
-    0 16px 34px -10px rgba(0, 0, 0, 0.48),
-    0 4px 12px -4px rgba(0, 0, 0, 0.28),
-    inset 0 2.5px 4px rgba(255, 255, 255, 0.96),
-    inset 2px 0 3px rgba(255, 255, 255, 0.36),
-    inset -2px 0 3px rgba(255, 255, 255, 0.28),
-    inset 0 -3px 7px rgba(255, 255, 255, 0.26),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+    0 18px 36px -12px rgba(0, 0, 0, 0.50),
+    0 6px 16px -6px rgba(0, 0, 0, 0.30),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.92),
+    inset 1.5px 1.5px 4px rgba(255, 255, 255, 0.42),
+    inset -1.5px -1.5px 4px rgba(255, 255, 255, 0.28),
+    inset 0 -4px 8px rgba(0, 0, 0, 0.18);
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 200ms ease, filter 180ms ease;
+}
+
+.crystal-glass:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.04);
 }
 
 .crystal-glass::before {
@@ -60,12 +65,12 @@
   left: 2%;
   right: 2%;
   top: 1px;
-  height: 36%;
-  border-radius: 16px 16px 50% 50%;
+  height: 40%;
+  border-radius: 16px 16px 52% 52%;
   pointer-events: none;
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.46) 0%,
+    rgba(255, 255, 255, 0.48) 0%,
     rgba(255, 255, 255, 0.14) 52%,
     rgba(255, 255, 255, 0) 100%
   );
@@ -76,15 +81,40 @@
   position: absolute;
   left: 8%;
   right: 8%;
-  bottom: 0;
-  height: 2px;
+  bottom: 0.5px;
+  height: 1.5px;
   pointer-events: none;
   background: linear-gradient(
     90deg,
     rgba(255, 255, 255, 0) 0%,
-    rgba(255, 255, 255, 0.88) 50%,
+    rgba(255, 255, 255, 0.92) 50%,
     rgba(255, 255, 255, 0) 100%
   );
+}
+
+/* Razor-Clean 8D Prismatic Chrome-Glass & Subtle Neon Bevel Frame for Top Widget Cards */
+.crystal-8d-prism-rim {
+  position: absolute;
+  inset: -1px;
+  padding: 1.85px;
+  pointer-events: none;
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+/* 4-Corner Mirror-Polished Sapphire Glass Specular Bevel Sheen */
+.crystal-corner-polish {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 0% 0%, rgba(255, 255, 255, 0.58) 0%, rgba(255, 255, 255, 0.14) 14%, transparent 32%),
+    radial-gradient(circle at 100% 0%, rgba(255, 255, 255, 0.52) 0%, rgba(255, 255, 255, 0.12) 13%, transparent 30%),
+    radial-gradient(circle at 0% 100%, rgba(255, 255, 255, 0.34) 0%, transparent 26%),
+    radial-gradient(circle at 100% 100%, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.08) 12%, transparent 28%);
 }
 
 /* 100% Pure Ultra-Clear 3D Optical Glass Sphere (Flanking Wings — Real Glass Refraction & Rim Bevel) */

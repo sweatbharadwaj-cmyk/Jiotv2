@@ -1,24 +1,27 @@
 import React, { useEffect, useRef, useState } from 'react';
-import iconYttv from '../assets/images/yttv_nanobanana_v5_1797074374437.jpg';
+import iconYttv from '../assets/images/yttv_gold_medallion_nb3_1797153273941.jpg';
 import iconStv from '../assets/images/stv_real_v5_1797074844433.jpg';
 import iconSmusic from '../assets/images/smusic_real_v5_1797074845859.jpg';
 import iconIptv from '../assets/images/iptv_real_v5_1797074844128.jpg';
-import iconJiotv from '../assets/images/jiotv_real_v5_1797074841599.jpg';
+import iconJiotv from '../assets/images/jiotv_gold_medallion_nb3_1797153272402.jpg';
 import iconSott from '../assets/images/sott_orb_v2_1797070023532.jpg';
 import iconMusicPlayer from '../assets/images/musicplayer_orb_v2_1797070025887.jpg';
 import iconVideoPlayer from '../assets/images/videoplayer_orb_v2_1797070027119.jpg';
-import iconRadioMusic from '../assets/images/radio_orb_v2_1797070026155.jpg';
+import iconRadioMusic from '../assets/images/icon_radio_music.png';
 
-const NANO_BANANA_ICONS: Record<string, { src: string; alt: string; roundScale?: number }> = {
-  YOUTUBE: { src: iconYttv, alt: 'YT TV luxury 3D diamond crystal play emblem', roundScale: 1.08 },
-  STV: { src: iconStv, alt: 'S.TV luxury 3D curved OLED smart TV emblem', roundScale: 1.07 },
-  S_ONLINE_MUSIC: { src: iconSmusic, alt: 'S.MUSIC luxury 3D diamond emerald music note emblem', roundScale: 1.04 },
-  IPTV: { src: iconIptv, alt: 'IPTV luxury 3D Live TV Movies Sports gold emblem', roundScale: 1.05 },
-  JIOTV: { src: iconJiotv, alt: 'JioTV real 3D luxury sapphire crystal emblem', roundScale: 1.07 },
-  S_OTT: { src: iconSott, alt: 'S.OTT luxury 3D amber emblem', roundScale: 1.17 },
-  OFFLINE_MUSIC: { src: iconMusicPlayer, alt: 'Music Player+ luxury 3D cyan emblem', roundScale: 1.18 },
-  OFFLINE_VIDEO: { src: iconVideoPlayer, alt: 'Video Player+ luxury 3D amethyst emblem', roundScale: 1.07 },
-  RADIO: { src: iconRadioMusic, alt: 'Radio & Music luxury 3D rose emblem', roundScale: 1.26 },
+const NANO_BANANA_ICONS: Record<
+  string,
+  { src: string; alt: string; roundScale?: number; goldenBezel?: boolean }
+> = {
+  YOUTUBE: { src: iconYttv, alt: 'YT TV brushed gold 3D medallion', roundScale: 1.18 },
+  STV: { src: iconStv, alt: 'S.TV Smart TV Hub medallion', roundScale: 1.11 },
+  S_ONLINE_MUSIC: { src: iconSmusic, alt: 'S.MUSIC emerald medallion', roundScale: 1.04 },
+  IPTV: { src: iconIptv, alt: 'IPTV golden medallion', roundScale: 1.07 },
+  JIOTV: { src: iconJiotv, alt: 'Jio TV+ brushed gold 3D medallion', roundScale: 1.18 },
+  S_OTT: { src: iconSott, alt: 'S.OTT golden cinema medallion', roundScale: 1.18 },
+  OFFLINE_MUSIC: { src: iconMusicPlayer, alt: 'Music Player+ golden vinyl medallion', roundScale: 1.18 },
+  OFFLINE_VIDEO: { src: iconVideoPlayer, alt: 'Video Player+ golden reel medallion', roundScale: 1.07 },
+  RADIO: { src: iconRadioMusic, alt: 'Radio & Music golden retro medallion', roundScale: 1.03, goldenBezel: true },
 };
 
 interface BrandMarkProps {
@@ -1513,15 +1516,75 @@ export const BrandMark: React.FC<BrandMarkProps> = ({ brand, size = 140, round =
 
   if (asset && !imgFailed) {
     if (round) {
+      if (asset.goldenBezel) {
+        const bezelPad = Math.max(4, Math.round(size * 0.088));
+        return (
+          <div
+            style={{
+              width: size,
+              height: size,
+              padding: bezelPad,
+              background:
+                'conic-gradient(from 32deg, #f6e7c6 0deg, #c9a667 44deg, #fff6df 92deg, #9f7b40 145deg, #e9cc92 198deg, #b08b4c 252deg, #fff4d8 308deg, #f6e7c6 360deg)',
+              boxShadow:
+                '0 14px 28px -6px rgba(32, 12, 8, 0.48), 0 0 14px -2px rgba(254, 240, 185, 0.45), inset 0 2px 3px rgba(255, 253, 242, 0.96), inset 0 -2px 4px rgba(108, 76, 28, 0.65)',
+            }}
+            className="relative rounded-full overflow-hidden shrink-0 pointer-events-none select-none border border-[#fff4d4]/80"
+          >
+            {/* Fine machined inner groove ring matching S.OTT / Radio / Video Player golden bezels */}
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-[3.5%] rounded-full border border-[#7c5821]/45"
+              style={{
+                boxShadow:
+                  'inset 0 1px 1.5px rgba(255,250,235,0.75), 0 0 0 1px rgba(255,244,210,0.45)',
+              }}
+            />
+            <div
+              className="relative w-full h-full rounded-full overflow-hidden"
+              style={{
+                boxShadow:
+                  '0 0 0 1.5px #7c561e, 0 0 0 3px #f6dfaa, inset 0 4px 10px rgba(0, 0, 0, 0.45)',
+              }}
+            >
+              <img
+                src={asset.src}
+                alt={asset.alt}
+                width={size}
+                height={size}
+                draggable={false}
+                referrerPolicy="no-referrer"
+                onError={() => setImgFailed(true)}
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  transform: `scale(${asset.roundScale ?? 1.03})`,
+                }}
+                className="block object-cover pointer-events-none select-none"
+              />
+              {/* Subtle curved optical glass dome specular sheen */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 rounded-full"
+                style={{
+                  background:
+                    'radial-gradient(ellipse 68% 32% at 50% 6%, rgba(255,255,255,0.38) 0%, rgba(255,255,255,0.06) 54%, rgba(255,255,255,0) 100%)',
+                }}
+              />
+            </div>
+          </div>
+        );
+      }
+
       return (
         <div
           style={{
             width: size,
             height: size,
             boxShadow:
-              '0 14px 28px -6px rgba(0, 0, 0, 0.52), inset 0 1.5px 2px rgba(255, 255, 255, 0.72), inset 0 -2px 5px rgba(0, 0, 0, 0.35)',
+              '0 12px 24px -6px rgba(45, 14, 22, 0.34), 0 0 14px -2px rgba(255, 248, 225, 0.42), inset 0 2px 4px rgba(255, 255, 255, 0.92), inset 0 -2px 5px rgba(255, 232, 190, 0.35)',
           }}
-          className="relative rounded-full overflow-hidden shrink-0 pointer-events-none select-none border border-white/45"
+          className="relative rounded-full overflow-hidden shrink-0 pointer-events-none select-none border-[1.5px] border-white/75"
         >
           <img
             src={asset.src}
@@ -1538,26 +1601,54 @@ export const BrandMark: React.FC<BrandMarkProps> = ({ brand, size = 140, round =
             }}
             className="block object-cover pointer-events-none select-none"
           />
+          {/* Crystal-glass top specular dome reflection so the 3D jewel looks sculpted onto optical glass */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 rounded-full"
+            style={{
+              background:
+                'radial-gradient(ellipse 68% 32% at 50% 6%, rgba(255,255,255,0.42) 0%, rgba(255,255,255,0.08) 54%, rgba(255,255,255,0) 100%)',
+              boxShadow: 'inset 0 0 0 1.5px rgba(255,255,255,0.48)',
+            }}
+          />
         </div>
       );
     }
 
     return (
-      <img
-        src={asset.src}
-        alt={asset.alt}
-        width={size}
-        height={size}
-        draggable={false}
-        referrerPolicy="no-referrer"
-        onError={() => setImgFailed(true)}
+      <div
         style={{
           width: size,
           height: size,
-          filter: 'drop-shadow(0 12px 18px rgba(0, 0, 0, 0.42))',
+          borderRadius: '22.5%',
+          boxShadow:
+            '0 18px 34px -6px rgba(0, 0, 0, 0.62), 0 8px 16px -4px rgba(0, 0, 0, 0.44), 0 2px 4px rgba(0, 0, 0, 0.35)',
         }}
-        className="block shrink-0 pointer-events-none select-none object-cover rounded-[21.5%]"
-      />
+        className="relative shrink-0 overflow-hidden pointer-events-none select-none"
+      >
+        <img
+          src={asset.src}
+          alt={asset.alt}
+          width={size}
+          height={size}
+          draggable={false}
+          referrerPolicy="no-referrer"
+          onError={() => setImgFailed(true)}
+          className="block w-full h-full object-cover pointer-events-none select-none"
+        />
+        {/* Crisp 3D physical raised-edge specular bevel so the icon lifts cleanly above the clear glass orb */}
+        <span
+          aria-hidden="true"
+          style={{
+            borderRadius: '22.5%',
+            background:
+              'linear-gradient(168deg, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0.06) 24%, rgba(255,255,255,0) 48%, rgba(0,0,0,0.08) 100%)',
+            boxShadow:
+              'inset 0 1.5px 1.5px rgba(255,255,255,0.72), inset 0 -1.5px 2px rgba(0,0,0,0.34), inset 0 0 0 1px rgba(255,255,255,0.34)',
+          }}
+          className="pointer-events-none absolute inset-0"
+        />
+      </div>
     );
   }
 

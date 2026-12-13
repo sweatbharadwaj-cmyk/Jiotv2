@@ -96,16 +96,16 @@ function loadPrefs(): SavedPrefs {
 }
 
 const TILE_AMBIENT_WASH: Record<AppMode, [string, string, string]> = {
-  HOME: ['#0d6e7a', '#074652', '#04252e'],
-  IPTV: ['#b58a24', '#7d5b14', '#473208'],
-  JIOTV: ['#1e56db', '#123899', '#091c54'],
-  SOTT: ['#d46117', '#993d0b', '#571e04'],
-  SMUSIC: ['#0e9956', '#086338', '#03331c'],
-  YTTV: ['#b81d3d', '#7a1027', '#3d0612'],
-  OFFMUSIC: ['#0b89c4', '#065f8a', '#033752'],
-  OFFVIDEO: ['#7e22ce', '#511387', '#260645'],
-  RADIO: ['#c91e74', '#8f1352', '#52082e'],
-  STV: ['#0c8291', '#0a6152', '#043033'],
+  HOME: ['#9c7a26', '#6b5114', '#3d2d09'],
+  IPTV: ['#9c7a26', '#6b5114', '#3d2d09'],
+  JIOTV: ['#be123c', '#881337', '#4c0519'],
+  SOTT: ['#b45309', '#78350f', '#451a03'],
+  SMUSIC: ['#0e8a4d', '#085932', '#032e19'],
+  YTTV: ['#b81d2c', '#7a101b', '#3d060c'],
+  OFFMUSIC: ['#6d28d9', '#4c1d95', '#2e1065'],
+  OFFVIDEO: ['#86198f', '#581c87', '#3b0764'],
+  RADIO: ['#be3455', '#88203c', '#4a0d1f'],
+  STV: ['#9d176f', '#6b114c', '#3d082b'],
   CINEMA: ['#9d174d', '#7a123c', '#540c29'],
 };
 
@@ -681,7 +681,7 @@ export function App() {
             }}
             className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex items-end justify-between"
           >
-            {/* LEFT CORNER: 100% Pure Circular 3D Optical Glass Command Menu Orb + Sparkling Diamond Star Glints */}
+            {/* LEFT CORNER: Compact 100% Pure Circular 3D Optical Glass Command Menu Orb + Sparkling Diamond Star Glints */}
             <button
               type="button"
               data-testid="home-menu-btn"
@@ -694,19 +694,19 @@ export function App() {
                 background:
                   'linear-gradient(155deg, rgba(255,255,255,0.28) 0%, rgba(30,41,59,0.26) 52%, rgba(255,255,255,0.18) 100%)',
                 borderColor: 'rgba(255, 255, 255, 0.94)',
-                boxShadow: `0 12px 28px -6px rgba(0,0,0,0.48), 0 0 22px -4px ${centeredTile.c1}aa, inset 0 2.5px 4px rgba(255,255,255,0.96), inset 0 -2.5px 5px rgba(255,255,255,0.28)`,
+                boxShadow: `0 10px 22px -6px rgba(0,0,0,0.46), 0 0 18px -4px ${centeredTile.c1}aa, inset 0 2px 3.5px rgba(255,255,255,0.96), inset 0 -2px 4px rgba(255,255,255,0.28)`,
               }}
-              className="pointer-events-auto crystal-orb relative w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center text-white hover:scale-105 active:scale-95 cursor-pointer transition-all !overflow-visible"
+              className="pointer-events-auto crystal-orb relative w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-white hover:scale-105 active:scale-95 cursor-pointer transition-all !overflow-visible"
             >
               <CrystalStarGlints variant="mini" accent={centeredTile.c1} accent2="#fde047" />
-              <LuxuryMenuCommandIcon size={21} />
+              <LuxuryMenuCommandIcon size={16} />
             </button>
 
-            {/* RIGHT CORNER: Music Mini Controls (Prev · Play/Pause · Next) */}
+            {/* RIGHT CORNER: Compact Music Mini Controls (Prev · Play/Pause · Next) */}
             {(prefs.widgets.showMusicMini ?? true) ? (
               <div
                 data-testid="home-music-controls"
-                className="pointer-events-auto flex items-center gap-1.5 pb-0.5"
+                className="pointer-events-auto flex items-center gap-1 pb-0.5"
               >
                 <button
                   type="button"
@@ -717,14 +717,14 @@ export function App() {
                       'linear-gradient(165deg, rgba(244,114,182,0.34) 0%, rgba(236,72,153,0.12) 52%, rgba(244,114,182,0.24) 100%)',
                     borderColor: 'rgba(251, 207, 232, 0.92)',
                     boxShadow:
-                      '0 8px 20px -6px rgba(0,0,0,0.40), 0 0 15px -3px rgba(236,72,153,0.58), inset 0 1.5px 2px rgba(255,255,255,0.95)',
+                      '0 6px 16px -5px rgba(0,0,0,0.40), 0 0 12px -3px rgba(236,72,153,0.58), inset 0 1.5px 2px rgba(255,255,255,0.95)',
                   }}
-                  className="crystal-orb w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-pink-50 active:scale-90 cursor-pointer"
+                  className="crystal-orb w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center text-pink-50 active:scale-90 cursor-pointer"
                 >
-                  <SkipBack className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-pink-50" />
+                  <SkipBack className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-pink-50" />
                 </button>
 
-                {/* Hero Full-Orb Music Widget: Luminous Music Art Fills Entire Circle + Super-Crisp Play/Pause Right in Front */}
+                {/* Compact Hero Full-Orb Music Widget */}
                 <button
                   type="button"
                   onClick={() => {
@@ -754,16 +754,16 @@ export function App() {
                       ? 'rgba(255, 241, 248, 0.98)'
                       : 'rgba(251, 207, 232, 0.96)',
                     boxShadow: isHeroPlaying
-                      ? '0 10px 26px -6px rgba(0,0,0,0.48), 0 0 28px 2px rgba(236,72,153,0.94), inset 0 2px 3px rgba(255,255,255,0.98)'
-                      : '0 8px 22px -6px rgba(0,0,0,0.42), 0 0 20px -2px rgba(236,72,153,0.74), inset 0 1.5px 2.5px rgba(255,255,255,0.96)',
+                      ? '0 8px 20px -5px rgba(0,0,0,0.48), 0 0 22px 1px rgba(236,72,153,0.92), inset 0 1.5px 2.5px rgba(255,255,255,0.98)'
+                      : '0 6px 18px -5px rgba(0,0,0,0.42), 0 0 16px -2px rgba(236,72,153,0.72), inset 0 1.5px 2px rgba(255,255,255,0.96)',
                   }}
-                  className="crystal-orb relative w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center text-white active:scale-90 cursor-pointer !overflow-visible"
+                  className="crystal-orb relative w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-white active:scale-90 cursor-pointer !overflow-visible"
                 >
                   <CrystalStarGlints variant="mini" accent="#f472b6" accent2="#fde047" />
                   {isHeroPlaying && (
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute -inset-[3px] rounded-full border border-pink-200/80 animate-pulse"
+                      className="pointer-events-none absolute -inset-[2.5px] rounded-full border border-pink-200/80 animate-pulse"
                     />
                   )}
 
@@ -796,7 +796,7 @@ export function App() {
                   </svg>
 
                   <span
-                    className={`relative z-10 w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center ${
+                    className={`relative z-10 w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center ${
                       isAudioBuffering ? 'animate-pulse' : ''
                     }`}
                     style={{
@@ -804,9 +804,9 @@ export function App() {
                     }}
                   >
                     {isHeroPlaying ? (
-                      <Pause className="w-[19px] h-[19px] sm:w-[21px] sm:h-[21px] fill-white text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]" />
+                      <Pause className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-white text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]" />
                     ) : (
-                      <Play className="w-[19px] h-[19px] sm:w-[21px] sm:h-[21px] ml-0.5 fill-white text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]" />
+                      <Play className="w-3.5 h-3.5 sm:w-4 sm:h-4 ml-0.5 fill-white text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]" />
                     )}
                   </span>
                 </button>
@@ -820,11 +820,11 @@ export function App() {
                       'linear-gradient(165deg, rgba(244,114,182,0.34) 0%, rgba(236,72,153,0.12) 52%, rgba(244,114,182,0.24) 100%)',
                     borderColor: 'rgba(251, 207, 232, 0.92)',
                     boxShadow:
-                      '0 8px 20px -6px rgba(0,0,0,0.40), 0 0 15px -3px rgba(236,72,153,0.58), inset 0 1.5px 2px rgba(255,255,255,0.95)',
+                      '0 6px 16px -5px rgba(0,0,0,0.40), 0 0 12px -3px rgba(236,72,153,0.58), inset 0 1.5px 2px rgba(255,255,255,0.95)',
                   }}
-                  className="crystal-orb w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-pink-50 active:scale-90 cursor-pointer"
+                  className="crystal-orb w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center text-pink-50 active:scale-90 cursor-pointer"
                 >
-                  <SkipForward className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-pink-50" />
+                  <SkipForward className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-pink-50" />
                 </button>
               </div>
             ) : (

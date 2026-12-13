@@ -1,6 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { INDIAN_FESTIVALS, SPORTS_AND_NEWS } from '../data/stvCatalog';
 import { CrystalStarGlints } from './CrystalStarGlints';
+import {
+  classifyLiveWeather,
+  extractDistrictLabel,
+  getSkyPhase,
+  type SkyPhase,
+  type WeatherKind,
+} from '../utils/weatherLogic';
 
 export interface WidgetPrefs {
   showTopBar?: boolean;
@@ -22,52 +29,18 @@ export interface TopWidgetsBarProps {
   onToast: (msg: string) => void;
 }
 
-type WeatherKind = 'clear' | 'partly-cloudy' | 'cloudy' | 'rain' | 'storm';
-type SkyPhase = 'day' | 'dusk' | 'night';
-
 interface LiveWeatherState {
   city: string;
-  temp: number;
-  feelsLike: number;
-  hi: number;
-  lo: number;
-  humidity: number;
-  wind: number;
+  temp: number | null;
+  feelsLike: number | null;
+  hi: number | null;
+  lo: number | null;
+  humidity: number | null;
+  wind: number | null;
+  isDay?: number;
   kind: WeatherKind;
   label: string;
   isLiveApi: boolean;
-}
-
-const WEATHER_PRESETS: {
-  mode: 'auto' | WeatherKind;
-  forcePhase?: SkyPhase;
-  label: string;
-  tempDelta: number;
-}[] = [
-  { mode: 'auto', label: 'AUTO WEATHER', tempDelta: 0 },
-  { mode: 'clear', forcePhase: 'day', label: 'SUNNY CLEAR SKY', tempDelta: 3 },
-  { mode: 'partly-cloudy', forcePhase: 'dusk', label: 'GOLDEN DUSK CLOUDS', tempDelta: -1 },
-  { mode: 'rain', forcePhase: 'day', label: 'RAIN SHOWERS', tempDelta: -4 },
-  { mode: 'clear', forcePhase: 'night', label: 'STARRY MOONLIT SKY', tempDelta: -6 },
-  { mode: 'storm', forcePhase: 'night', label: 'THUNDERSTORM', tempDelta: -5 },
-];
-
-function wmoToWeather(code: number): { kind: WeatherKind; label: string } {
-  if (code === 0) return { kind: 'clear', label: 'CLEAR SKY' };
-  if (code === 1 || code === 2) return { kind: 'partly-cloudy', label: 'PARTLY CLOUDY' };
-  if (code === 3 || code === 45 || code === 48) return { kind: 'cloudy', label: 'CLOUDY SKY' };
-  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) {
-    return { kind: 'rain', label: code >= 63 || code >= 81 ? 'HEAVY RAIN' : 'LIGHT RAIN' };
-  }
-  if (code >= 95) return { kind: 'storm', label: 'THUNDERSTORM' };
-  return { kind: 'partly-cloudy', label: 'FAIR WEATHER' };
-}
-
-function getSkyPhase(date: Date): SkyPhase {
-  const h = date.getHours();
-  if (h >= 19 || h < 6) return 'night';
-  if (h === 6 || h === 18) return 'dusk';
-  return 'day';
 }
 
 interface TelemetryDialSpec {
@@ -434,13 +407,13 @@ const CelestialTourbillonClock: React.FC<{ size: number }> = ({ size }) => {
       const cy = size * 0.5;
       const r = size * 0.478;
 
-      // 3-o'clock 24K fluted gold watch crown
+      // 3-o'clock Satin Rose-Gold Fluted Watch Crown
       const crownW = Math.max(3, size * 0.062);
       const crownH = Math.max(7.5, size * 0.165);
       const crownGrad = ctx.createLinearGradient(cx + r - 1, cy - crownH / 2, cx + r + crownW, cy + crownH / 2);
-      crownGrad.addColorStop(0, '#FFFDF0');
-      crownGrad.addColorStop(0.5, '#F59E0B');
-      crownGrad.addColorStop(1, '#92400E');
+      crownGrad.addColorStop(0, '#FFF5F5');
+      crownGrad.addColorStop(0.5, '#E29587');
+      crownGrad.addColorStop(1, '#9F4A54');
       ctx.save();
       ctx.fillStyle = crownGrad;
       ctx.beginPath();
@@ -448,49 +421,49 @@ const CelestialTourbillonClock: React.FC<{ size: number }> = ({ size }) => {
       ctx.fill();
       ctx.restore();
 
-      // Deep 3D case shadow
+      // Soft 3D case elevation shadow (warm rose-umber — zero harsh black)
       ctx.save();
       ctx.beginPath();
       ctx.arc(cx, cy + 1.5, r, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(0,0,0,0.48)';
-      ctx.shadowColor = 'rgba(0,0,0,0.6)';
+      ctx.fillStyle = 'rgba(76, 12, 32, 0.36)';
+      ctx.shadowColor = 'rgba(76, 12, 32, 0.48)';
       ctx.shadowBlur = size * 0.1;
       ctx.fill();
       ctx.restore();
 
-      // 24K Fluted Gold Luxury Bezel
-      let goldBezel: CanvasGradient;
+      // Satin Rose-Gold & Champagne-Copper Fluted Luxury Bezel (Distinct from Gold & Zero Black/Blue)
+      let roseBezel: CanvasGradient;
       if (typeof ctx.createConicGradient === 'function') {
-        goldBezel = ctx.createConicGradient(-Math.PI * 0.65, cx, cy);
-        goldBezel.addColorStop(0, '#FFFDF0');
-        goldBezel.addColorStop(0.2, '#D97706');
-        goldBezel.addColorStop(0.42, '#FEF08A');
-        goldBezel.addColorStop(0.65, '#92400E');
-        goldBezel.addColorStop(0.84, '#F59E0B');
-        goldBezel.addColorStop(1, '#FFFDF0');
+        roseBezel = ctx.createConicGradient(-Math.PI * 0.65, cx, cy);
+        roseBezel.addColorStop(0, '#FFF5F5');
+        roseBezel.addColorStop(0.2, '#D4827E');
+        roseBezel.addColorStop(0.42, '#FFE4E1');
+        roseBezel.addColorStop(0.65, '#9F4A54');
+        roseBezel.addColorStop(0.84, '#E8A598');
+        roseBezel.addColorStop(1, '#FFF5F5');
       } else {
-        goldBezel = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
-        goldBezel.addColorStop(0, '#FFFDF0');
-        goldBezel.addColorStop(0.5, '#F59E0B');
-        goldBezel.addColorStop(1, '#92400E');
+        roseBezel = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+        roseBezel.addColorStop(0, '#FFF5F5');
+        roseBezel.addColorStop(0.5, '#E29587');
+        roseBezel.addColorStop(1, '#9F4A54');
       }
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.fillStyle = goldBezel;
+      ctx.fillStyle = roseBezel;
       ctx.fill();
 
-      // Precision fluted bezel ribs
+      // Precision fluted rose-gold bezel ribs
       for (let k = 0; k < 48; k++) {
         const a = (k / 48) * Math.PI * 2;
         ctx.beginPath();
         ctx.moveTo(cx + Math.cos(a) * r * 0.89, cy + Math.sin(a) * r * 0.89);
         ctx.lineTo(cx + Math.cos(a) * r * 0.99, cy + Math.sin(a) * r * 0.99);
-        ctx.strokeStyle = k % 2 === 0 ? 'rgba(255,255,255,0.52)' : 'rgba(120,53,15,0.48)';
+        ctx.strokeStyle = k % 2 === 0 ? 'rgba(255,255,255,0.62)' : 'rgba(136, 19, 55, 0.34)';
         ctx.lineWidth = 0.75;
         ctx.stroke();
       }
 
-      // Luminous Crystal-Pearl Glass Dial (ZERO black dialer!)
+      // Crisp Pure Pearl-Porcelain Ivory Dial so Contrasting Hands & Numerals Pop Effortlessly
       const innerR = r * 0.885;
       const dialGrad = ctx.createRadialGradient(
         cx - innerR * 0.18,
@@ -500,33 +473,33 @@ const CelestialTourbillonClock: React.FC<{ size: number }> = ({ size }) => {
         cy,
         innerR
       );
-      dialGrad.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
-      dialGrad.addColorStop(0.55, 'rgba(241, 247, 255, 0.90)');
-      dialGrad.addColorStop(0.86, 'rgba(224, 242, 254, 0.84)');
-      dialGrad.addColorStop(1, 'rgba(254, 243, 199, 0.88)');
+      dialGrad.addColorStop(0, '#FFFFFF');
+      dialGrad.addColorStop(0.62, '#FFFDFB');
+      dialGrad.addColorStop(0.88, '#FDF4F0');
+      dialGrad.addColorStop(1, '#F8E6DF');
       ctx.beginPath();
       ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
       ctx.fillStyle = dialGrad;
       ctx.fill();
 
-      // Subtle crystalline inner bezel ring
+      // Fine rose-copper inner bezel chapter ring
       ctx.beginPath();
       ctx.arc(cx, cy, innerR * 0.965, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(217, 119, 6, 0.35)';
-      ctx.lineWidth = 0.9;
+      ctx.strokeStyle = 'rgba(190, 24, 93, 0.30)';
+      ctx.lineWidth = 0.95;
       ctx.stroke();
 
       // Subtle luminous crystal glint stars
       const dialStars = [
-        { x: -0.34, y: -0.26, s: 0.036, sp: 2.3 },
-        { x: 0.36, y: -0.22, s: 0.034, sp: 1.9 },
+        { x: -0.34, y: -0.26, s: 0.032, sp: 2.3 },
+        { x: 0.36, y: -0.22, s: 0.030, sp: 1.9 },
       ];
       dialStars.forEach((st) => {
-        const al = 0.28 + 0.45 * (0.5 + 0.5 * Math.sin(secAnim * st.sp + st.x * 10));
+        const al = 0.22 + 0.36 * (0.5 + 0.5 * Math.sin(secAnim * st.sp + st.x * 10));
         drawStar4(cx + innerR * st.x, cy + innerR * st.y, innerR * st.s, al);
       });
 
-      // Crisp Horological Outer Minute & Hour Track
+      // Precision Horological Outer Minute & Hour Track (Deep Burgundy & Rose — Zero Black/Blue!)
       for (let i = 0; i < 60; i++) {
         const a = ((i * 6 - 90) * Math.PI) / 180;
         const isHour = i % 5 === 0;
@@ -535,62 +508,59 @@ const CelestialTourbillonClock: React.FC<{ size: number }> = ({ size }) => {
         ctx.beginPath();
         ctx.moveTo(cx + Math.cos(a) * rInner, cy + Math.sin(a) * rInner);
         ctx.lineTo(cx + Math.cos(a) * rOuter, cy + Math.sin(a) * rOuter);
-        ctx.strokeStyle = isHour ? '#B45309' : 'rgba(15, 23, 42, 0.32)';
-        ctx.lineWidth = isHour ? 1.6 : 0.65;
+        ctx.strokeStyle = isHour ? '#881337' : 'rgba(159, 18, 57, 0.36)';
+        ctx.lineWidth = isHour ? 1.55 : 0.65;
         ctx.lineCap = 'round';
         ctx.stroke();
       }
 
-      // SUPER-CRISP HIGH-CONTRAST ARABIC WATCH NUMBERS 1..12 ON LUMINOUS DIAL
-      const numeralFont = Math.max(7.6, Math.round(size * 0.132));
+      // SLEEK REFINED SWISS HOROLOGY ARABIC WATCH NUMERALS 1..12 (Deep Imperial Wine — Crisp Contrast, Zero Black/Blue)
+      const numeralFont = Math.max(7, Math.round(size * 0.112));
       ctx.save();
-      ctx.font = `800 ${numeralFont}px "Outfit", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       for (let h = 1; h <= 12; h++) {
         const a = ((h * 30 - 90) * Math.PI) / 180;
-        const nr = innerR * 0.715;
+        const nr = innerR * 0.725;
         const nx = cx + Math.cos(a) * nr;
         const ny = cy + Math.sin(a) * nr;
         const isMain = h === 12 || h === 3 || h === 6 || h === 9;
-        ctx.fillStyle = isMain ? '#92400E' : '#0F172A';
-        ctx.shadowColor = 'rgba(255,255,255,0.75)';
-        ctx.shadowBlur = 1.5;
+        ctx.font = `${isMain ? 600 : 500} ${numeralFont}px "Plus Jakarta Sans", "DM Sans", sans-serif`;
+        ctx.fillStyle = isMain ? '#6B0F2B' : '#881337';
         ctx.fillText(String(h), nx, ny);
       }
       ctx.restore();
 
-      // CLEAN INLAID DATE DIRECTLY ON LUMINOUS DIAL (NO BOX / NO 4 CORNERS AROUND DATE!)
+      // SLEEK INLAID EMERALD-BURGUNDY DATE DIRECTLY ON DIAL (Clean & Distinct)
       const dayNumStr = String(now.getDate());
       const monStr = now.toLocaleDateString('en-IN', { month: 'short' }).toUpperCase();
       ctx.save();
-      const dateFont = Math.max(7.2, Math.round(size * 0.102));
-      ctx.font = `900 ${dateFont}px "Outfit", sans-serif`;
+      const dateFont = Math.max(6.4, Math.round(size * 0.080));
+      ctx.font = `600 ${dateFont}px "DM Sans", "Plus Jakarta Sans", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#92400E';
-      ctx.shadowColor = 'rgba(255,255,255,0.85)';
-      ctx.shadowBlur = 2;
-      ctx.fillText(`${dayNumStr} ${monStr}`, cx, cy + innerR * 0.34);
+      ctx.fillStyle = '#047857';
+      ctx.fillText(`${dayNumStr} ${monStr}`, cx, cy + innerR * 0.37);
       ctx.restore();
 
       const sec = now.getSeconds() + now.getMilliseconds() / 1000;
       const min = now.getMinutes() + sec / 60;
       const hr = (now.getHours() % 12) + min / 60;
 
-      // Sculpted Sapphire & Gold Dauphine Hands (High contrast on luminous crystal dial)
+      // Sculpted High-Contrast Dauphine Hands (Emerald Hour Hand + Imperial Crimson Minute Hand — ZERO Black/Blue!)
       const drawSwordHand = (
         angleRad: number,
         length: number,
         width: number,
         lit: string,
-        dark: string
+        dark: string,
+        lume: string
       ) => {
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(angleRad);
-        ctx.shadowColor = 'rgba(15, 23, 42, 0.32)';
-        ctx.shadowBlur = 3;
+        ctx.shadowColor = 'rgba(76, 12, 32, 0.28)';
+        ctx.shadowBlur = 3.2;
         ctx.beginPath();
         ctx.moveTo(-length * 0.18, 0);
         ctx.lineTo(0, -width);
@@ -605,47 +575,65 @@ const CelestialTourbillonClock: React.FC<{ size: number }> = ({ size }) => {
         ctx.closePath();
         ctx.fillStyle = dark;
         ctx.fill();
+        // Crisp luminous center spine for effortless legibility
+        ctx.beginPath();
+        ctx.moveTo(length * 0.12, 0);
+        ctx.lineTo(length * 0.72, 0);
+        ctx.strokeStyle = lume;
+        ctx.lineWidth = Math.max(0.8, width * 0.32);
+        ctx.lineCap = 'round';
+        ctx.stroke();
         ctx.restore();
       };
 
+      // Deep Emerald-Jade Hour Hand (Unmistakably distinct from rose-gold bezel & crimson minute hand!)
       drawSwordHand(
         ((hr * 30 - 90) * Math.PI) / 180,
-        innerR * 0.48,
-        Math.max(2.3, size * 0.040),
-        '#1E293B',
-        '#0F172A'
+        innerR * 0.49,
+        Math.max(2.5, size * 0.043),
+        '#10B981',
+        '#065F46',
+        '#ECFDF5'
       );
+      // Imperial Crimson-Ruby Minute Hand (Bold, sharp contrast on pearl dial!)
       drawSwordHand(
         ((min * 6 - 90) * Math.PI) / 180,
-        innerR * 0.70,
-        Math.max(1.75, size * 0.030),
-        '#0284C7',
-        '#1E3A8A'
+        innerR * 0.72,
+        Math.max(1.9, size * 0.032),
+        '#E11D48',
+        '#881337',
+        '#FFF1F2'
       );
 
-      // Smooth 60fps Ruby-Tipped Sweeping Second Hand
+      // Smooth 60fps Vibrant Emerald-Teal Sweeping Second Hand with Ruby Counterweight
       const sRad = ((sec * 6 - 90) * Math.PI) / 180;
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(sRad);
+      ctx.shadowColor = 'rgba(6, 95, 70, 0.30)';
+      ctx.shadowBlur = 2.5;
       ctx.beginPath();
-      ctx.moveTo(-innerR * 0.22, 0);
-      ctx.lineTo(innerR * 0.82, 0);
-      ctx.strokeStyle = '#E11D48';
-      ctx.lineWidth = Math.max(1.25, size * 0.019);
+      ctx.moveTo(-innerR * 0.24, 0);
+      ctx.lineTo(innerR * 0.83, 0);
+      ctx.strokeStyle = '#059669';
+      ctx.lineWidth = Math.max(1.3, size * 0.020);
       ctx.lineCap = 'round';
       ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(-innerR * 0.18, 0, Math.max(1.5, size * 0.022), 0, Math.PI * 2);
+      ctx.fillStyle = '#E11D48';
+      ctx.fill();
       ctx.restore();
 
-      // 24K Gold Center Jewel Cap
-      const capR = Math.max(2.8, size * 0.052);
+      // Satin Ruby & Pearl Center Jewel Pinion Cap
+      const capR = Math.max(3.0, size * 0.054);
       ctx.beginPath();
       ctx.arc(cx, cy, capR, 0, Math.PI * 2);
-      ctx.fillStyle = '#D97706';
+      ctx.fillStyle = '#9F1239';
       ctx.fill();
       ctx.beginPath();
-      ctx.arc(cx, cy, capR * 0.46, 0, Math.PI * 2);
-      ctx.fillStyle = '#FFFBEB';
+      ctx.arc(cx, cy, capR * 0.48, 0, Math.PI * 2);
+      ctx.fillStyle = '#FFF5F5';
       ctx.fill();
 
       // Sapphire Dome Reflection
@@ -720,12 +708,17 @@ const RealAtmosphericSkyCanvas: React.FC<{
       { x: 0.18, y: 0.80, r: 2.6, sp: 2.7, ph: 0.6 },
     ];
 
-    const drops = Array.from({ length: 14 }, (_, idx) => ({
-      x: 0.46 + (idx / 14) * 0.52,
-      offset: (idx * 0.31) % 1,
-      speed: 1.55 + (idx % 3) * 0.34,
-      len: 0.15 + (idx % 2) * 0.07,
-    }));
+    // Organic golden-ratio staggered raindrop seeds so drops never line up in artificial diagonal rows
+    const drops = Array.from({ length: 16 }, (_, idx) => {
+      const phi = (idx * 0.6180339887) % 1;
+      const phi2 = ((idx + 5) * 0.7548776662) % 1;
+      return {
+        x: 0.44 + phi * 0.53,
+        offset: phi2,
+        speed: 1.28 + ((idx * 37) % 10) * 0.085,
+        sizeScale: 0.78 + ((idx * 29) % 10) * 0.048,
+      };
+    });
 
     const drawSparklingStar = (x: number, y: number, r: number, alpha: number) => {
       ctx.save();
@@ -744,50 +737,122 @@ const RealAtmosphericSkyCanvas: React.FC<{
       ctx.restore();
     };
 
-    // Soft silky feathered volumetric atmospheric clouds (zero cartoon circle blobs)
-    const drawVolumetricCloud = (cx: number, cy: number, sc: number, dark: boolean, alpha: number) => {
+    // Photorealistic Real-Sky Fluffy Cumulus & Silver-Lined Rain Clouds (NEVER ugly black smudges!)
+    const drawVolumetricCloud = (cx: number, cy: number, sc: number, isRainCloud: boolean, alpha: number) => {
       ctx.save();
       ctx.globalAlpha = alpha;
-      const topRgb = dark
-        ? '203, 213, 225'
+
+      // Real sky clouds always have luminous pearlescent-white sunlit tops and soft silver-mist undersides
+      const crestRgb = isRainCloud
+        ? '248, 250, 252'
         : phase === 'dusk'
-        ? '255, 237, 213'
+        ? '255, 241, 224'
         : phase === 'night'
-        ? '226, 232, 240'
+        ? '241, 245, 249'
         : '255, 255, 255';
-      const baseRgb = dark
-        ? '71, 85, 105'
+      const midRgb = isRainCloud
+        ? '214, 224, 236'
         : phase === 'dusk'
-        ? '244, 114, 182'
+        ? '253, 186, 168'
+        : phase === 'night'
+        ? '203, 213, 225'
+        : '241, 245, 249';
+      const bellyRgb = isRainCloud
+        ? '148, 163, 184'
+        : phase === 'dusk'
+        ? '244, 140, 168'
         : phase === 'night'
         ? '148, 163, 184'
-        : '186, 230, 253';
+        : '203, 213, 225';
 
-      const puffs = [
-        { ox: -0.56, oy: 0.10, rx: 0.52, ry: 0.30, hi: 0.58 },
-        { ox: -0.14, oy: -0.14, rx: 0.64, ry: 0.42, hi: 0.78 },
-        { ox: 0.32, oy: -0.04, rx: 0.54, ry: 0.34, hi: 0.70 },
-        { ox: 0.62, oy: 0.14, rx: 0.42, ry: 0.24, hi: 0.52 },
-        { ox: 0.06, oy: 0.16, rx: 0.82, ry: 0.26, hi: 0.46 },
+      // Layer 1: Soft atmospheric underside shadow belly (gentle mist-silver, never charcoal/black!)
+      const basePuffs = [
+        { ox: -0.52, oy: 0.17, rx: 0.48, ry: 0.22, a: 0.72 },
+        { ox: 0.02, oy: 0.20, rx: 0.72, ry: 0.24, a: 0.78 },
+        { ox: 0.54, oy: 0.16, rx: 0.44, ry: 0.20, a: 0.68 },
       ];
-
-      for (const p of puffs) {
+      for (const p of basePuffs) {
         const px = cx + p.ox * sc;
         const py = cy + p.oy * sc;
         const rad = Math.max(p.rx, p.ry) * sc;
         ctx.save();
         ctx.translate(px, py);
         ctx.scale(p.rx / Math.max(p.rx, p.ry), p.ry / Math.max(p.rx, p.ry));
-        const g = ctx.createRadialGradient(0, -rad * 0.25, rad * 0.05, 0, 0, rad);
-        g.addColorStop(0, `rgba(${topRgb}, ${p.hi})`);
-        g.addColorStop(0.55, `rgba(${baseRgb}, ${p.hi * 0.55})`);
-        g.addColorStop(1, `rgba(${baseRgb}, 0)`);
+        const g = ctx.createRadialGradient(0, -rad * 0.15, rad * 0.08, 0, rad * 0.12, rad);
+        g.addColorStop(0, `rgba(${midRgb}, ${p.a})`);
+        g.addColorStop(0.62, `rgba(${bellyRgb}, ${p.a * 0.76})`);
+        g.addColorStop(1, `rgba(${bellyRgb}, 0)`);
         ctx.fillStyle = g;
         ctx.beginPath();
         ctx.arc(0, 0, rad, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
+
+      // Layer 2: Sculpted fluffy cumulus billows with crisp sunlit silver-white upper crests
+      const billowPuffs = [
+        { ox: -0.50, oy: 0.05, rx: 0.42, ry: 0.30, a: 0.88 },
+        { ox: -0.18, oy: -0.14, rx: 0.48, ry: 0.39, a: 0.96 },
+        { ox: 0.24, oy: -0.07, rx: 0.46, ry: 0.35, a: 0.94 },
+        { ox: 0.56, oy: 0.08, rx: 0.36, ry: 0.25, a: 0.84 },
+        { ox: 0.02, oy: 0.04, rx: 0.54, ry: 0.28, a: 0.92 },
+      ];
+      for (const p of billowPuffs) {
+        const px = cx + p.ox * sc;
+        const py = cy + p.oy * sc;
+        const rad = Math.max(p.rx, p.ry) * sc;
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.scale(p.rx / Math.max(p.rx, p.ry), p.ry / Math.max(p.rx, p.ry));
+        const g = ctx.createRadialGradient(-rad * 0.14, -rad * 0.34, rad * 0.06, 0, rad * 0.06, rad);
+        g.addColorStop(0, `rgba(${crestRgb}, ${p.a})`);
+        g.addColorStop(0.52, `rgba(${midRgb}, ${p.a * 0.84})`);
+        g.addColorStop(0.84, `rgba(${bellyRgb}, ${p.a * 0.44})`);
+        g.addColorStop(1, `rgba(${bellyRgb}, 0)`);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, 0, rad, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    };
+
+    // Photorealistic 3D Glossy Water Teardrop Drawer (Rounded Pear Droplet + Specular Water Gleam!)
+    const drawRealWaterDrop = (x: number, y: number, len: number, rBottom: number, alpha: number) => {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(x, y);
+      // Slight natural wind slant (~13 deg)
+      ctx.rotate(0.22);
+
+      // True teardrop contour: pointed top tail -> bulbous glossy rounded water bead at bottom
+      ctx.beginPath();
+      ctx.moveTo(0, -len);
+      ctx.bezierCurveTo(rBottom * 0.45, -len * 0.42, rBottom * 1.15, -rBottom * 0.4, rBottom, 0);
+      ctx.arc(0, 0, rBottom, 0, Math.PI, false);
+      ctx.bezierCurveTo(-rBottom * 1.15, -rBottom * 0.4, -rBottom * 0.45, -len * 0.42, 0, -len);
+      ctx.closePath();
+
+      // Glass-translucent liquid water shading (clear top -> refractive aqua-crystal bead -> bright bottom meniscus)
+      const dropGrad = ctx.createLinearGradient(0, -len, 0, rBottom);
+      dropGrad.addColorStop(0, 'rgba(255, 255, 255, 0.12)');
+      dropGrad.addColorStop(0.42, 'rgba(224, 242, 254, 0.52)');
+      dropGrad.addColorStop(0.78, 'rgba(186, 230, 253, 0.80)');
+      dropGrad.addColorStop(1, 'rgba(255, 255, 255, 0.94)');
+      ctx.fillStyle = dropGrad;
+      ctx.fill();
+
+      // Crisp crystal refraction outline
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.68)';
+      ctx.lineWidth = 0.5;
+      ctx.stroke();
+
+      // Bright tiny specular water-gleam dot on the curved belly
+      ctx.beginPath();
+      ctx.ellipse(-rBottom * 0.34, -rBottom * 0.06, rBottom * 0.24, rBottom * 0.40, -0.22, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+      ctx.fill();
       ctx.restore();
     };
 
@@ -802,272 +867,289 @@ const RealAtmosphericSkyCanvas: React.FC<{
       const isRainy = kind === 'rain' || kind === 'storm';
       const isStorm = kind === 'storm';
 
-      // 1. Real 4-Point Sparkling Diamond Stars (Night sky)
-      if (phase === 'night') {
+      // 1. Real Pinpoint & Soft Twinkling Night Stars (Clear / Partly-Cloudy Night sky ONLY)
+      if (phase === 'night' && !isRainy && kind !== 'cloudy') {
         realStars.forEach((st) => {
           const twinkle = 0.28 + 0.72 * (0.5 + 0.5 * Math.sin(sec * st.sp + st.ph));
-          drawSparklingStar(w * st.x, h * st.y, st.r * (0.85 + 0.25 * twinkle), twinkle);
+          drawSparklingStar(w * st.x, h * st.y, st.r * 0.72 * (0.85 + 0.25 * twinkle), twinkle * 0.88);
         });
       }
 
       // 2. Celestial Body Position (Right Hero Zone of Weather Card)
-      const orbX = w * 0.77;
+      const orbX = w * 0.78;
       const orbY = hasClouds ? h * 0.34 : h * 0.44;
-      const sr = Math.min(h * (hasClouds ? 0.26 : 0.31), w * 0.18);
+      const sr = Math.min(h * (hasClouds ? 0.24 : 0.29), w * 0.16);
 
-      if (phase === 'night') {
-        // LUMINOUS GOLDEN-YELLOW EARTH-STYLE ROTATING MOON GLOBE
-        const floatY = Math.sin(sec * 0.7) * 1.1;
+      if (phase === 'night' && !isRainy && kind !== 'cloudy') {
+        // PHOTOREALISTIC REAL-SKY LUMINOUS SILVER-PEARL MOON (With Subtle Real Lunar Maria & Atmospheric Glow)
+        const floatY = Math.sin(sec * 0.55) * 0.9;
         const moonY = orbY + floatY;
 
-        // Warm golden-yellow atmospheric planetary halo
-        const halo = ctx.createRadialGradient(orbX, moonY, sr * 0.25, orbX, moonY, sr * 2.65);
-        halo.addColorStop(0, 'rgba(254, 240, 138, 0.78)');
-        halo.addColorStop(0.42, 'rgba(250, 204, 21, 0.34)');
-        halo.addColorStop(0.75, 'rgba(245, 158, 11, 0.12)');
-        halo.addColorStop(1, 'rgba(245, 158, 11, 0)');
+        // Soft natural silver-pearl moonlight atmospheric halo
+        const halo = ctx.createRadialGradient(orbX, moonY, sr * 0.4, orbX, moonY, sr * 2.55);
+        halo.addColorStop(0, 'rgba(255, 255, 255, 0.58)');
+        halo.addColorStop(0.36, 'rgba(226, 232, 240, 0.26)');
+        halo.addColorStop(0.72, 'rgba(203, 213, 225, 0.08)');
+        halo.addColorStop(1, 'rgba(203, 213, 225, 0)');
         ctx.fillStyle = halo;
         ctx.beginPath();
-        ctx.arc(orbX, moonY, sr * 2.65, 0, Math.PI * 2);
+        ctx.arc(orbX, moonY, sr * 2.55, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.save();
         ctx.translate(orbX, moonY);
-        // Natural Earth-like axial tilt (23.4°)
-        ctx.rotate(-0.22);
-
-        // Clip to exact 3D planetary globe disc
         ctx.beginPath();
         ctx.arc(0, 0, sr, 0, Math.PI * 2);
         ctx.clip();
 
-        // 1) Radiant golden-yellow planetary base sphere (Earth-like sunlit 3D curvature)
-        const globeGrad = ctx.createRadialGradient(
-          -sr * 0.28,
-          -sr * 0.28,
+        // Real lunar albedo sphere (luminous porcelain-silver highlands)
+        const moonGrad = ctx.createRadialGradient(
+          -sr * 0.26,
+          -sr * 0.26,
           sr * 0.06,
           0,
           0,
-          sr * 1.12
+          sr * 1.08
         );
-        globeGrad.addColorStop(0, '#FEFCE8');
-        globeGrad.addColorStop(0.32, '#FDE047');
-        globeGrad.addColorStop(0.68, '#FACC15');
-        globeGrad.addColorStop(0.90, '#D97706');
-        globeGrad.addColorStop(1, '#92400E');
-        ctx.fillStyle = globeGrad;
+        moonGrad.addColorStop(0, '#FFFFFF');
+        moonGrad.addColorStop(0.38, '#F8FAFC');
+        moonGrad.addColorStop(0.72, '#E2E8F0');
+        moonGrad.addColorStop(0.92, '#CBD5E1');
+        moonGrad.addColorStop(1, '#94A3B8');
+        ctx.fillStyle = moonGrad;
         ctx.fillRect(-sr, -sr, sr * 2, sr * 2);
 
-        // 2) Continuously rotating Earth-like continental landmasses in warm amber-ochre & golden-bronze
-        const spin = (sec * 0.09) % 1;
-        const continents = [
-          { lon: 0.12, lat: -0.22, rx: 0.42, ry: 0.24, rot: -0.25 },
-          { lon: 0.24, lat: 0.18, rx: 0.30, ry: 0.34, rot: 0.15 },
-          { lon: 0.56, lat: -0.14, rx: 0.48, ry: 0.28, rot: 0.12 },
-          { lon: 0.68, lat: 0.28, rx: 0.26, ry: 0.20, rot: -0.18 },
-          { lon: 0.88, lat: -0.02, rx: 0.34, ry: 0.30, rot: 0.22 },
+        // Authentic subtle Lunar Maria (Sea of Tranquility, Oceanus Procellarum, Mare Imbrium)
+        const maria = [
+          { x: -0.26, y: -0.18, rx: 0.34, ry: 0.24, rot: -0.3, a: 0.26 },
+          { x: 0.16, y: -0.24, rx: 0.26, ry: 0.18, rot: 0.2, a: 0.22 },
+          { x: 0.28, y: 0.06, rx: 0.22, ry: 0.28, rot: 0.4, a: 0.24 },
+          { x: -0.12, y: 0.24, rx: 0.24, ry: 0.16, rot: -0.15, a: 0.19 },
+          { x: -0.42, y: 0.12, rx: 0.18, ry: 0.22, rot: 0.1, a: 0.21 },
         ];
-        for (const c of continents) {
-          // Wrap longitude smoothly across visible hemisphere [-1, 1]
-          let phaseLon = (c.lon + spin) % 1;
-          if (phaseLon > 0.5) phaseLon -= 1; // [-0.5, 0.5]
-          const angle = phaseLon * Math.PI * 2;
-          const vis = Math.cos(angle);
-          if (vis <= -0.15) continue;
-          const px = Math.sin(angle) * sr * 0.86;
-          const py = c.lat * sr;
-          const foreshorten = Math.max(0.22, Math.abs(vis));
-          const rx = c.rx * sr * foreshorten;
-          const ry = c.ry * sr;
-
+        for (const m of maria) {
           ctx.save();
-          ctx.translate(px, py);
-          ctx.rotate(c.rot);
-          const landGrad = ctx.createRadialGradient(-rx * 0.15, -ry * 0.15, rx * 0.08, 0, 0, Math.max(rx, ry));
-          landGrad.addColorStop(0, 'rgba(180, 83, 9, 0.56)');
-          landGrad.addColorStop(0.55, 'rgba(146, 64, 14, 0.44)');
-          landGrad.addColorStop(1, 'rgba(217, 119, 6, 0)');
-          ctx.fillStyle = landGrad;
+          ctx.translate(m.x * sr, m.y * sr);
+          ctx.rotate(m.rot);
+          const mg = ctx.createRadialGradient(0, 0, sr * 0.02, 0, 0, Math.max(m.rx, m.ry) * sr);
+          mg.addColorStop(0, `rgba(100, 116, 139, ${m.a})`);
+          mg.addColorStop(0.68, `rgba(148, 163, 184, ${m.a * 0.65})`);
+          mg.addColorStop(1, 'rgba(148, 163, 184, 0)');
+          ctx.fillStyle = mg;
           ctx.beginPath();
-          ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+          ctx.ellipse(0, 0, m.rx * sr, m.ry * sr, 0, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
         }
 
-        // 3) Soft drifting Earth-like atmospheric cloud bands swirling faster than terrain
-        const cloudSpin = (sec * 0.13) % 1;
-        const cloudBands = [
-          { lon: 0.05, lat: -0.42, rx: 0.48, ry: 0.12 },
-          { lon: 0.42, lat: 0.06, rx: 0.52, ry: 0.11 },
-          { lon: 0.76, lat: 0.42, rx: 0.44, ry: 0.12 },
+        // Delicate sunlit crater rims (Tycho & Copernicus subtle detail)
+        const craters = [
+          { x: 0.08, y: 0.44, r: 0.11 },
+          { x: -0.28, y: -0.02, r: 0.09 },
+          { x: 0.32, y: -0.28, r: 0.07 },
         ];
-        for (const cl of cloudBands) {
-          let pLon = (cl.lon + cloudSpin) % 1;
-          if (pLon > 0.5) pLon -= 1;
-          const ang = pLon * Math.PI * 2;
-          const vis = Math.cos(ang);
-          if (vis <= 0) continue;
-          const px = Math.sin(ang) * sr * 0.84;
-          const py = cl.lat * sr;
-          const rx = cl.rx * sr * Math.max(0.28, vis);
-          const ry = cl.ry * sr;
-          const cg = ctx.createRadialGradient(px, py, rx * 0.05, px, py, Math.max(rx, ry));
-          cg.addColorStop(0, 'rgba(255, 254, 240, 0.62)');
-          cg.addColorStop(0.6, 'rgba(254, 249, 195, 0.28)');
-          cg.addColorStop(1, 'rgba(254, 249, 195, 0)');
-          ctx.fillStyle = cg;
+        for (const cr of craters) {
           ctx.beginPath();
-          ctx.ellipse(px, py, rx, ry, -0.1, 0, Math.PI * 2);
+          ctx.arc(cr.x * sr, cr.y * sr, cr.r * sr, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(100, 116, 139, 0.16)';
           ctx.fill();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
+          ctx.lineWidth = 0.65;
+          ctx.stroke();
         }
 
-        // 4) Soft 3D planetary crescent shadow on bottom-right limb (keeps globe unmistakably bright yellow!)
+        // Natural soft curved shadow terminator along bottom-right lunar limb
         const limbShade = ctx.createRadialGradient(
-          -sr * 0.34,
-          -sr * 0.30,
-          sr * 0.45,
-          sr * 0.22,
-          sr * 0.22,
-          sr * 1.15
+          -sr * 0.35,
+          -sr * 0.32,
+          sr * 0.48,
+          sr * 0.28,
+          sr * 0.28,
+          sr * 1.12
         );
         limbShade.addColorStop(0, 'rgba(255, 255, 255, 0)');
-        limbShade.addColorStop(0.68, 'rgba(180, 83, 9, 0.14)');
-        limbShade.addColorStop(1, 'rgba(92, 34, 6, 0.52)');
+        limbShade.addColorStop(0.72, 'rgba(100, 116, 139, 0.14)');
+        limbShade.addColorStop(1, 'rgba(71, 85, 105, 0.42)');
         ctx.fillStyle = limbShade;
         ctx.fillRect(-sr, -sr, sr * 2, sr * 2);
 
-        // 5) Luminous golden atmospheric rim glow (Earth atmosphere aura!)
+        // Crisp moonlit rim edge
         ctx.beginPath();
-        ctx.arc(0, 0, sr - 0.6, 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(254, 249, 195, 0.82)';
-        ctx.lineWidth = 1.4;
+        ctx.arc(0, 0, sr - 0.5, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+        ctx.lineWidth = 1;
         ctx.stroke();
         ctx.restore();
-      } else {
-        // Real Continuously Rotating 3D Golden Sun + Volumetric Sunbeams
-        const halo = ctx.createRadialGradient(orbX, orbY, sr * 0.3, orbX, orbY, sr * 2.35);
+      } else if (!isRainy && kind !== 'cloudy') {
+        // PHOTOREALISTIC NATURAL SKY SUN (Incandescent White-Gold Solar Core + Pure Atmospheric Rayleigh Glow)
+        const pulse = 1 + 0.03 * Math.sin(sec * 1.1);
+        const sunAlpha = kind === 'partly-cloudy' ? 0.92 : 1;
+        ctx.save();
+        ctx.globalAlpha = sunAlpha;
+
+        // 1) Wide natural atmospheric sunlit sky scatter bloom (just like looking up at the real sun)
+        const bloomR = sr * 3.15 * pulse;
+        const corona = ctx.createRadialGradient(orbX, orbY, sr * 0.12, orbX, orbY, bloomR);
         if (phase === 'dusk') {
-          halo.addColorStop(0, 'rgba(251, 146, 60, 0.78)');
-          halo.addColorStop(0.5, 'rgba(244, 63, 94, 0.30)');
-          halo.addColorStop(1, 'rgba(244, 63, 94, 0)');
+          corona.addColorStop(0, 'rgba(255, 252, 245, 0.98)');
+          corona.addColorStop(0.22, 'rgba(254, 215, 170, 0.62)');
+          corona.addColorStop(0.48, 'rgba(251, 146, 60, 0.28)');
+          corona.addColorStop(0.76, 'rgba(244, 63, 94, 0.08)');
+          corona.addColorStop(1, 'rgba(244, 63, 94, 0)');
         } else {
-          halo.addColorStop(0, 'rgba(254, 240, 138, 0.82)');
-          halo.addColorStop(0.5, 'rgba(251, 191, 36, 0.28)');
-          halo.addColorStop(1, 'rgba(251, 146, 60, 0)');
+          corona.addColorStop(0, 'rgba(255, 255, 255, 1)');
+          corona.addColorStop(0.20, 'rgba(255, 251, 224, 0.74)');
+          corona.addColorStop(0.44, 'rgba(254, 240, 138, 0.34)');
+          corona.addColorStop(0.72, 'rgba(251, 191, 36, 0.10)');
+          corona.addColorStop(1, 'rgba(251, 191, 36, 0)');
         }
-        ctx.fillStyle = halo;
+        ctx.fillStyle = corona;
         ctx.beginPath();
-        ctx.arc(orbX, orbY, sr * 2.35, 0, Math.PI * 2);
+        ctx.arc(orbX, orbY, bloomR, 0, Math.PI * 2);
         ctx.fill();
 
-        const rays = 12;
-        ctx.save();
-        ctx.translate(orbX, orbY);
-        ctx.rotate(sec * 0.28);
-        for (let i = 0; i < rays; i++) {
-          const a = (i / rays) * Math.PI * 2;
-          const longRay = i % 2 === 0 ? 1.66 : 1.40;
-          ctx.beginPath();
-          ctx.moveTo(Math.cos(a) * sr * 1.12, Math.sin(a) * sr * 1.12);
-          ctx.lineTo(Math.cos(a) * sr * longRay, Math.sin(a) * sr * longRay);
-          ctx.strokeStyle =
-            phase === 'dusk' ? 'rgba(253, 186, 116, 0.82)' : 'rgba(254, 240, 138, 0.88)';
-          ctx.lineWidth = Math.max(1.4, sr * 0.12);
-          ctx.lineCap = 'round';
-          ctx.stroke();
-        }
-        ctx.restore();
+        // 2) Subtle optical camera sun-glare halo ring
+        ctx.beginPath();
+        ctx.arc(orbX, orbY, sr * 1.52 * pulse, 0, Math.PI * 2);
+        ctx.strokeStyle =
+          phase === 'dusk' ? 'rgba(254, 215, 170, 0.22)' : 'rgba(255, 253, 240, 0.24)';
+        ctx.lineWidth = Math.max(0.8, sr * 0.05);
+        ctx.stroke();
 
+        // 3) Incandescent Real Solar Disc (Blazing white-hot center -> warm golden limb)
         const sunGrad = ctx.createRadialGradient(
-          orbX - sr * 0.26,
-          orbY - sr * 0.28,
-          sr * 0.08,
           orbX,
           orbY,
-          sr
+          sr * 0.05,
+          orbX,
+          orbY,
+          sr * 1.05
         );
         if (phase === 'dusk') {
-          sunGrad.addColorStop(0, '#FFFBEB');
-          sunGrad.addColorStop(0.45, '#FB923C');
-          sunGrad.addColorStop(0.84, '#EA580C');
-          sunGrad.addColorStop(1, '#BE123C');
+          sunGrad.addColorStop(0, '#FFFFFF');
+          sunGrad.addColorStop(0.42, '#FFFBEB');
+          sunGrad.addColorStop(0.74, '#FDBA74');
+          sunGrad.addColorStop(1, 'rgba(251, 146, 60, 0.85)');
         } else {
-          sunGrad.addColorStop(0, '#FFFDF0');
-          sunGrad.addColorStop(0.42, '#FDE047');
-          sunGrad.addColorStop(0.80, '#F59E0B');
-          sunGrad.addColorStop(1, '#EA580C');
+          sunGrad.addColorStop(0, '#FFFFFF');
+          sunGrad.addColorStop(0.48, '#FFFDF2');
+          sunGrad.addColorStop(0.78, '#FEF08A');
+          sunGrad.addColorStop(1, 'rgba(250, 204, 21, 0.88)');
         }
-        ctx.beginPath();
-        ctx.arc(orbX, orbY, sr, 0, Math.PI * 2);
         ctx.fillStyle = sunGrad;
+        ctx.beginPath();
+        ctx.arc(orbX, orbY, sr * 0.92, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      } else {
+        // Overcast / Rainy / Stormy sky: soft diffused atmospheric daylight mist behind fluffy silver clouds
+        const mist = ctx.createRadialGradient(orbX, h * 0.34, sr * 0.2, orbX, h * 0.34, sr * 2.5);
+        mist.addColorStop(0, 'rgba(241, 245, 249, 0.34)');
+        mist.addColorStop(0.55, 'rgba(203, 213, 225, 0.14)');
+        mist.addColorStop(1, 'rgba(203, 213, 225, 0)');
+        ctx.fillStyle = mist;
+        ctx.beginPath();
+        ctx.arc(orbX, h * 0.34, sr * 2.5, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // 3. Real Multi-Layer Continuously Drifting Atmospheric Clouds
+      // 3. Real Multi-Layer Continuously Drifting Fluffy Sky Clouds
       const cloudSpan = w + h * 1.1;
-      const drift1 = ((sec * 12) % cloudSpan) - h * 0.55;
-      const drift2 = ((sec * 7.5 + cloudSpan * 0.48) % cloudSpan) - h * 0.55;
-      const drift3 = ((sec * 16 + cloudSpan * 0.78) % cloudSpan) - h * 0.55;
+      const drift1 = ((sec * 11) % cloudSpan) - h * 0.55;
+      const drift2 = ((sec * 7.0 + cloudSpan * 0.48) % cloudSpan) - h * 0.55;
+      const drift3 = ((sec * 14.5 + cloudSpan * 0.78) % cloudSpan) - h * 0.55;
 
       if (hasClouds) {
-        drawVolumetricCloud(drift2, h * 0.42, h * 0.30, isRainy, 0.76);
-        drawVolumetricCloud(w * 0.73 + Math.sin(sec * 0.65) * (w * 0.05), h * 0.52, h * 0.35, isRainy, 0.94);
-        drawVolumetricCloud(drift1, h * 0.32, h * 0.32, isRainy, kind === 'cloudy' || isRainy ? 0.90 : 0.68);
+        drawVolumetricCloud(drift2, h * 0.38, h * 0.34, isRainy, isRainy ? 0.92 : 0.80);
+        drawVolumetricCloud(
+          w * 0.74 + Math.sin(sec * 0.55) * (w * 0.035),
+          h * (isRainy ? 0.32 : 0.48),
+          h * (isRainy ? 0.44 : 0.36),
+          isRainy,
+          0.98
+        );
+        drawVolumetricCloud(drift1, h * 0.26, h * 0.36, isRainy, kind === 'cloudy' || isRainy ? 0.95 : 0.76);
         if (kind === 'cloudy' || isRainy) {
-          drawVolumetricCloud(drift3, h * 0.58, h * 0.26, isRainy, 0.78);
+          drawVolumetricCloud(drift3, h * 0.44, h * 0.30, isRainy, 0.88);
         }
       } else {
-        // Gentle wispy high-altitude cloud drifting softly across clear sky
-        drawVolumetricCloud(drift1, h * 0.70, h * 0.24, false, phase === 'night' ? 0.32 : 0.42);
+        // Gentle sunlit wispy cumulus drifting softly across clear sky
+        drawVolumetricCloud(drift1, h * 0.70, h * 0.24, false, phase === 'night' ? 0.34 : 0.46);
       }
 
-      // 4. Real Multi-Depth Falling Rain Streaks + Subtle Splash Ripples on Rain / Storm
+      // 4. Photorealistic 3D Glossy Teardrop Water Drops + Ground Splash Ripples on Rain / Storm
       if (isRainy) {
         ctx.save();
-        ctx.lineCap = 'round';
         drops.forEach((d, idx) => {
-          const prog = (sec * (d.speed * 1.18) + d.offset) % 1;
-          const x1 = w * d.x - prog * (w * 0.11);
-          const y1 = h * (0.22 + prog * 0.76);
-          const x2 = x1 - w * 0.032;
-          const y2 = y1 + h * (d.len * 1.15);
-          ctx.strokeStyle = idx % 2 === 0 ? 'rgba(224, 242, 254, 0.94)' : 'rgba(125, 211, 252, 0.78)';
-          ctx.lineWidth = idx % 3 === 0 ? 1.65 : 1.15;
-          ctx.globalAlpha = Math.sin(prog * Math.PI);
-          ctx.beginPath();
-          ctx.moveTo(x1, y1);
-          ctx.lineTo(x2, y2);
-          ctx.stroke();
+          const prog = (sec * (d.speed * 0.88) + d.offset) % 1;
+          const xPos = w * d.x - prog * (w * 0.075);
+          const yPos = h * (0.26 + prog * 0.70);
+          const dropLen = Math.max(6.8, h * 0.092 * d.sizeScale);
+          const dropRad = Math.max(1.8, h * 0.024 * d.sizeScale);
+          const dropAlpha = Math.sin(prog * Math.PI) * (idx % 2 === 0 ? 0.94 : 0.78);
 
-          // Subtle raindrop splash ripple near bottom edge
-          if (prog > 0.86) {
-            const sp = (prog - 0.86) / 0.14;
-            ctx.globalAlpha = (1 - sp) * 0.55;
+          drawRealWaterDrop(xPos, yPos, dropLen, dropRad, dropAlpha);
+
+          // Glossy concentric water-drop splash ripple near bottom edge
+          if (prog > 0.84) {
+            const sp = (prog - 0.84) / 0.16;
+            ctx.save();
+            ctx.globalAlpha = (1 - sp) * 0.68;
+            ctx.strokeStyle = 'rgba(224, 242, 254, 0.92)';
+            ctx.lineWidth = 0.9;
             ctx.beginPath();
-            ctx.ellipse(x2, h * 0.95, 2 + sp * 4.5, 0.8 + sp * 1.4, 0, 0, Math.PI * 2);
+            ctx.ellipse(xPos, h * 0.94, 2.2 + sp * 5.2, 0.9 + sp * 1.7, 0, 0, Math.PI * 2);
             ctx.stroke();
+            ctx.restore();
           }
         });
         ctx.restore();
       }
 
-      // 5. Thunderstorm Lightning Flash + Sky Illumination
+      // 5. Realistic Multi-Forked Thunderstorm Lightning Flash + Cloud Core Illumination
       if (isStorm) {
-        const cyc = sec % 2.4;
-        if (cyc < 0.18 || (cyc > 0.28 && cyc < 0.40)) {
+        const cyc = sec % 2.6;
+        const primaryFlash = cyc < 0.16;
+        const afterFlash = cyc > 0.24 && cyc < 0.36;
+        if (primaryFlash || afterFlash) {
+          const intensity = primaryFlash ? 1 : 0.72;
           ctx.save();
-          ctx.fillStyle = 'rgba(254, 249, 195, 0.14)';
+          // Electric sky flash illumination
+          ctx.fillStyle = `rgba(224, 242, 254, ${(0.20 * intensity).toFixed(3)})`;
           ctx.fillRect(0, 0, w, h);
-          ctx.strokeStyle = '#FEF08A';
-          ctx.lineWidth = 2.3;
-          ctx.shadowColor = '#FACC15';
-          ctx.shadowBlur = 14;
+
+          // Glowing thundercloud core behind lightning strike
+          const boltX = w * 0.74;
+          const cloudFlash = ctx.createRadialGradient(boltX, h * 0.36, 2, boltX, h * 0.36, h * 0.55);
+          cloudFlash.addColorStop(0, `rgba(255, 255, 255, ${(0.55 * intensity).toFixed(3)})`);
+          cloudFlash.addColorStop(0.45, `rgba(186, 230, 253, ${(0.26 * intensity).toFixed(3)})`);
+          cloudFlash.addColorStop(1, 'rgba(186, 230, 253, 0)');
+          ctx.fillStyle = cloudFlash;
+          ctx.fillRect(0, 0, w, h);
+
+          // Main forked electric lightning bolt (outer golden-blue plasma halo + white-hot core)
           ctx.lineJoin = 'round';
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = primaryFlash ? '#FFFFFF' : '#FEF08A';
+          ctx.lineWidth = 2.4 * intensity;
+          ctx.shadowColor = '#38BDF8';
+          ctx.shadowBlur = 16;
           ctx.beginPath();
-          ctx.moveTo(w * 0.75, h * 0.46);
-          ctx.lineTo(w * 0.69, h * 0.68);
-          ctx.lineTo(w * 0.76, h * 0.68);
-          ctx.lineTo(w * 0.70, h * 0.95);
+          ctx.moveTo(w * 0.76, h * 0.36);
+          ctx.lineTo(w * 0.71, h * 0.54);
+          ctx.lineTo(w * 0.75, h * 0.56);
+          ctx.lineTo(w * 0.69, h * 0.76);
+          ctx.lineTo(w * 0.72, h * 0.78);
+          ctx.lineTo(w * 0.67, h * 0.96);
+          ctx.stroke();
+
+          // Secondary electric fork branch
+          ctx.lineWidth = 1.35 * intensity;
+          ctx.beginPath();
+          ctx.moveTo(w * 0.75, h * 0.56);
+          ctx.lineTo(w * 0.80, h * 0.70);
+          ctx.lineTo(w * 0.78, h * 0.82);
           ctx.stroke();
           ctx.restore();
         }
@@ -1254,8 +1336,6 @@ const BroadcastStudioEmblem: React.FC<{ kind: 'CRICKET' | 'FOOTBALL' | 'NEWS'; s
 export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
   portrait,
   prefs,
-  weatherMode,
-  onWeatherModeChange,
   onToast,
 }) => {
   const barRef = useRef<HTMLDivElement | null>(null);
@@ -1267,28 +1347,22 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
   const [now, setNow] = useState(() => new Date());
   const [sportIdx, setSportIdx] = useState(0);
   const [festOffset, setFestOffset] = useState(0);
-  const [localWeatherPresetIdx, setLocalWeatherPresetIdx] = useState(0);
-  const weatherPresetIdx =
-    typeof weatherMode === 'number'
-      ? Math.max(0, weatherMode % WEATHER_PRESETS.length)
-      : localWeatherPresetIdx;
+  const [weatherSyncNonce, setWeatherSyncNonce] = useState(0);
 
-  // Live Open-Meteo real weather + reverse-geocoded CAPITALIZED location
-  const [liveWeather, setLiveWeather] = useState<LiveWeatherState>(() => {
-    const phase = getSkyPhase(new Date());
-    return {
-      city: 'JIRIBAM, IN',
-      temp: phase === 'night' ? 19 : phase === 'dusk' ? 23 : 27,
-      feelsLike: phase === 'night' ? 18 : phase === 'dusk' ? 23 : 28,
-      hi: 29,
-      lo: 17,
-      humidity: 64,
-      wind: 11,
-      kind: phase === 'night' ? 'clear' : 'partly-cloudy',
-      label: phase === 'night' ? 'STARRY CLEAR SKY' : phase === 'dusk' ? 'GOLDEN DUSK' : 'PARTLY CLOUDY',
-      isLiveApi: false,
-    };
-  });
+  // Genuine Live Weather State anchored to Jiribam, Manipur (NEVER hijacked by inaccurate Pune/ISP gateway IP!)
+  const [liveWeather, setLiveWeather] = useState<LiveWeatherState>(() => ({
+    city: 'JIRIBAM, MANIPUR',
+    temp: null,
+    feelsLike: null,
+    hi: null,
+    lo: null,
+    humidity: null,
+    wind: null,
+    isDay: undefined,
+    kind: 'rain',
+    label: 'SYNCING LIVE WEATHER',
+    isLiveApi: false,
+  }));
 
   // Live telemetry values (Real browser downlink converted to MB/s + live RAM/CPU)
   const [ramPct, setRamPct] = useState(63);
@@ -1304,90 +1378,131 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
   });
   const [cleaningRam, setCleaningRam] = useState(false);
 
-  // Fetch genuine live weather via Open-Meteo + real CAPITALIZED city name via reverse geocode
+  // Fetch genuine live weather for Jiribam, Manipur (24.8074°N, 93.1235°E) via Open-Meteo
+  // (including real-time rain, showers, precipitation, wind gusts & convective CAPE for lightning detection).
+  // Only overrides location if true high-precision device GPS (< 5km accuracy) is explicitly granted.
   useEffect(() => {
     let active = true;
+    const JIRIBAM_LAT = 24.8074;
+    const JIRIBAM_LON = 93.1235;
+    const JIRIBAM_LABEL = 'JIRIBAM, MANIPUR';
 
-    const resolveCityName = async (lat: number, lon: number, fallback: string): Promise<string> => {
+    const resolveDistrictName = async (lat: number, lon: number, fallback: string): Promise<string> => {
       try {
         const res = await fetch(
-          `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat.toFixed(
+          `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat.toFixed(
             4
-          )}&longitude=${lon.toFixed(4)}&localityLanguage=en`
+          )}&lon=${lon.toFixed(4)}&zoom=10&addressdetails=1`
         );
         if (!res.ok) return fallback;
         const geo = await res.json();
-        const raw =
-          geo?.city ||
-          geo?.locality ||
-          geo?.principalSubdivision ||
-          geo?.countryName ||
-          fallback;
-        return String(raw).trim().toUpperCase();
+        return extractDistrictLabel(geo) || fallback;
       } catch {
         return fallback;
       }
     };
 
-    const fetchOpenMeteo = async (lat: number, lon: number, fallbackCity: string, lookupCity = false) => {
+    const fetchOpenMeteo = async (
+      lat: number,
+      lon: number,
+      fallbackCity: string,
+      lookupDistrict: boolean
+    ) => {
       try {
-        const [weatherRes, cityLabel] = await Promise.all([
+        const [weatherRes, districtLabel] = await Promise.all([
           fetch(
-            `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(2)}&longitude=${lon.toFixed(
-              2
-            )}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1`
+            `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(
+              4
+            )}&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,rain,showers,weather_code,cloud_cover,wind_speed_10m,wind_gusts_10m,is_day&hourly=cape&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1`
           ),
-          lookupCity ? resolveCityName(lat, lon, fallbackCity) : Promise.resolve(fallbackCity),
+          lookupDistrict ? resolveDistrictName(lat, lon, fallbackCity) : Promise.resolve(fallbackCity),
         ]);
         if (!weatherRes.ok) return;
         const data = await weatherRes.json();
         if (!active || !data?.current) return;
-        const parsed = wmoToWeather(Number(data.current.weather_code ?? 0));
-        const phase = getSkyPhase(new Date());
-        const adjustedLabel =
-          parsed.kind === 'clear' && phase === 'night'
-            ? 'STARRY CLEAR SKY'
-            : parsed.kind === 'clear' && phase === 'dusk'
-            ? 'GOLDEN DUSK'
-            : parsed.label;
+
+        const isDayVal = typeof data.current.is_day === 'number' ? data.current.is_day : undefined;
+        const phase = getSkyPhase(new Date(), isDayVal);
+
+        // Read current-hour convective CAPE (J/kg) for accurate lightning potential alongside rain
+        const curTimePrefix = String(data.current.time || '').slice(0, 13);
+        const hourlyTimes: string[] = Array.isArray(data.hourly?.time) ? data.hourly.time : [];
+        const hourlyCape: number[] = Array.isArray(data.hourly?.cape) ? data.hourly.cape : [];
+        const hourIdx = hourlyTimes.findIndex((t) => String(t).startsWith(curTimePrefix));
+        const currentCape = hourIdx >= 0 ? Number(hourlyCape[hourIdx] ?? 0) : 0;
+
+        const classified = classifyLiveWeather(
+          {
+            weatherCode: Number(data.current.weather_code ?? 0),
+            rain: Number(data.current.rain ?? 0),
+            showers: Number(data.current.showers ?? 0),
+            precipitation: Number(data.current.precipitation ?? 0),
+            cloudCover: Number(data.current.cloud_cover ?? 0),
+            windGusts: Number(data.current.wind_gusts_10m ?? 0),
+            cape: currentCape,
+            isDay: isDayVal,
+          },
+          phase
+        );
+
         setLiveWeather({
-          city: cityLabel.toUpperCase(),
-          temp: Math.round(Number(data.current.temperature_2m ?? 25)),
+          city: districtLabel.toUpperCase(),
+          temp: Math.round(Number(data.current.temperature_2m ?? 0)),
           feelsLike: Math.round(
-            Number(data.current.apparent_temperature ?? data.current.temperature_2m ?? 25)
+            Number(data.current.apparent_temperature ?? data.current.temperature_2m ?? 0)
           ),
-          hi: Math.round(Number(data.daily?.temperature_2m_max?.[0] ?? 29)),
-          lo: Math.round(Number(data.daily?.temperature_2m_min?.[0] ?? 17)),
-          humidity: Math.round(Number(data.current.relative_humidity_2m ?? 60)),
-          wind: Math.round(Number(data.current.wind_speed_10m ?? 10)),
-          kind: parsed.kind,
-          label: adjustedLabel.toUpperCase(),
+          hi: Math.round(Number(data.daily?.temperature_2m_max?.[0] ?? data.current.temperature_2m ?? 0)),
+          lo: Math.round(Number(data.daily?.temperature_2m_min?.[0] ?? data.current.temperature_2m ?? 0)),
+          humidity: Math.round(Number(data.current.relative_humidity_2m ?? 0)),
+          wind: Math.round(Number(data.current.wind_speed_10m ?? 0)),
+          isDay: isDayVal,
+          kind: classified.kind,
+          label: classified.label.toUpperCase(),
           isLiveApi: true,
         });
       } catch {
-        // Keep current fallback gracefully
+        // Keep last live reading if offline
       }
     };
 
-    fetchOpenMeteo(24.81, 93.12, 'JIRIBAM, IN', false);
-    if (typeof navigator !== 'undefined' && navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          if (active) {
-            fetchOpenMeteo(pos.coords.latitude, pos.coords.longitude, 'INDIA LIVE', true);
-          }
-        },
-        () => {
-          // Keep default silently
-        },
-        { timeout: 6000 }
-      );
-    }
+    const syncRealDistrictWeather = () => {
+      // 1) Immediately load real-time live Open-Meteo weather for Jiribam, Manipur
+      fetchOpenMeteo(JIRIBAM_LAT, JIRIBAM_LON, JIRIBAM_LABEL, false);
+
+      // 2) Only switch location if true high-accuracy GPS (< 5km) is granted by the user's device
+      if (typeof navigator !== 'undefined' && navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            if (!active) return;
+            // Ignore coarse IP-based fallback locations (which route Manipur mobile data to Pune/Mumbai)
+            if (pos.coords.accuracy > 5000) return;
+            const dLat = Math.abs(pos.coords.latitude - JIRIBAM_LAT);
+            const dLon = Math.abs(pos.coords.longitude - JIRIBAM_LON);
+            const nearJiribam = dLat < 0.25 && dLon < 0.25;
+            fetchOpenMeteo(
+              pos.coords.latitude,
+              pos.coords.longitude,
+              nearJiribam ? JIRIBAM_LABEL : 'LIVE LOCATION',
+              !nearJiribam
+            );
+          },
+          () => {
+            // Stay cleanly on live Jiribam, Manipur weather
+          },
+          { enableHighAccuracy: true, timeout: 6000, maximumAge: 300000 }
+        );
+      }
+    };
+
+    syncRealDistrictWeather();
+    // Auto-refresh real live weather every 10 minutes
+    const weatherTimer = setInterval(syncRealDistrictWeather, 10 * 60 * 1000);
 
     return () => {
       active = false;
+      clearInterval(weatherTimer);
     };
-  }, []);
+  }, [weatherSyncNonce]);
 
   useEffect(() => {
     const el = barRef.current;
@@ -1458,23 +1573,10 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
   };
 
   const sportItem = SPORTS_AND_NEWS[sportIdx];
-  const livePhase = getSkyPhase(now);
-  const activePreset = WEATHER_PRESETS[weatherPresetIdx];
-  const displayPhase: SkyPhase =
-    activePreset.mode === 'auto' ? livePhase : activePreset.forcePhase || livePhase;
-  const displayWeatherKind: WeatherKind =
-    activePreset.mode === 'auto' ? liveWeather.kind : activePreset.mode;
-  const displayTemp =
-    activePreset.mode === 'auto' ? liveWeather.temp : liveWeather.temp + activePreset.tempDelta;
-  const displayWeatherLabel = (
-    activePreset.mode === 'auto'
-      ? liveWeather.kind === 'clear' && displayPhase === 'night'
-        ? 'STARRY CLEAR SKY'
-        : liveWeather.kind === 'clear' && displayPhase === 'dusk'
-        ? 'GOLDEN DUSK'
-        : liveWeather.label
-      : activePreset.label
-  ).toUpperCase();
+  const displayPhase: SkyPhase = getSkyPhase(now, liveWeather.isDay);
+  const displayWeatherKind: WeatherKind = liveWeather.kind;
+  const displayTemp = liveWeather.temp;
+  const displayWeatherLabel = liveWeather.label.toUpperCase();
 
   const hours24 = now.getHours();
   const hours12 = hours24 % 12 || 12;
@@ -1486,7 +1588,7 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
     .toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })
     .toUpperCase();
 
-  const textShadow = '0 1.5px 5px rgba(0, 0, 0, 0.85)';
+  const textShadow = '0 1px 2.5px rgba(0, 0, 0, 0.45)';
   const jewelBadges = [
     {
       bg: 'radial-gradient(circle at 32% 28%, #FEF08A 0%, #F59E0B 55%, #B45309 100%)',
@@ -1565,7 +1667,9 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
   );
   const compactLabels = perDialW < 58 || isUltraTight;
 
-  const sportIconSize = Math.round(clampNum(activeBarH * 0.34, 24, 36));
+  const sportIconSize = portrait
+    ? Math.round(clampNum(activeBarH * 0.45, 36, 46))
+    : Math.round(clampNum(activeBarH * 0.56, 44, 66));
   const pillRadius = isUltraTight ? 14 : isTight ? 16 : 18;
 
   const weatherSkyBackdrop =
@@ -1579,7 +1683,7 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
       ? 'linear-gradient(155deg, rgba(255, 255, 255, 0.24) 0%, rgba(190, 24, 93, 0.22) 54%, rgba(88, 28, 135, 0.26) 100%)'
       : 'linear-gradient(155deg, rgba(255, 255, 255, 0.26) 0%, rgba(14, 165, 233, 0.24) 56%, rgba(250, 204, 21, 0.16) 100%)';
 
-  // ========================== 1. 3D ILLUMINATED FESTIVALS CRYSTAL WIDGET ==========================
+  // ========================== 1. 8D SCULPTED CRYSTAL FESTIVALS WIDGET ==========================
   const festCard = prefs.showFest && (
     <button
       type="button"
@@ -1589,29 +1693,43 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
         borderRadius: pillRadius,
         flex: portrait ? '1.04 1 0%' : '1.00 1 0%',
         backgroundImage:
-          'radial-gradient(circle at 86% 14%, rgba(253, 224, 71, 0.34) 0%, rgba(249, 115, 22, 0.12) 38%, transparent 68%), linear-gradient(158deg, rgba(255, 255, 255, 0.22) 0%, rgba(245, 158, 11, 0.14) 52%, rgba(255, 255, 255, 0.12) 100%)',
-        borderColor: 'rgba(255, 251, 235, 0.90)',
+          'radial-gradient(circle at 86% 12%, rgba(253, 224, 71, 0.34) 0%, rgba(249, 115, 22, 0.14) 42%, transparent 72%), linear-gradient(158deg, rgba(255, 255, 255, 0.24) 0%, rgba(245, 158, 11, 0.15) 52%, rgba(255, 255, 255, 0.14) 100%)',
         boxShadow:
-          '0 14px 30px -10px rgba(0,0,0,0.44), 0 0 22px -6px rgba(251, 191, 36, 0.48), inset 0 2.5px 4px rgba(255,255,255,0.96), inset 0 -3px 7px rgba(255,255,255,0.22)',
+          '0 18px 34px -12px rgba(0,0,0,0.50), 0 0 18px -3px rgba(251, 191, 36, 0.55), 0 0 6px -1px rgba(254, 240, 138, 0.45), inset 0 2px 3px rgba(255,255,255,0.95), inset 0 -3px 8px rgba(0,0,0,0.18)',
       }}
-      className="crystal-glass !overflow-visible relative min-w-0 px-2 pt-2 pb-1.5 flex flex-col justify-between text-left transition-transform active:scale-[0.98] cursor-pointer"
+      className="crystal-glass !overflow-visible relative min-w-0 px-2.5 pt-2 pb-1.5 flex flex-col justify-between text-left transition-transform active:scale-[0.98] cursor-pointer"
     >
+      <span
+        aria-hidden="true"
+        className="crystal-corner-polish"
+        style={{ borderRadius: pillRadius }}
+      />
+      <span
+        aria-hidden="true"
+        className="crystal-8d-prism-rim"
+        style={{
+          borderRadius: pillRadius + 1,
+          background:
+            'conic-gradient(from 210deg, #ffffff 0deg, #fde047 58deg, rgba(255,255,255,0.65) 130deg, #fb923c 220deg, #fef08a 300deg, #ffffff 360deg)',
+          filter: 'drop-shadow(0 0 5px rgba(253, 224, 71, 0.65))',
+        }}
+      />
       <CrystalStarGlints variant="pill" accent="#fde047" accent2="#fb923c" />
       {/* Animated Festive Fairy-Light Garland Across Top Rim */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute top-[2px] inset-x-3 flex items-center justify-between z-10"
+        className="pointer-events-none absolute top-[2px] inset-x-3.5 flex items-center justify-between z-10"
       >
         {festBulbs.map((col, idx) => (
           <span
             key={idx}
             className="festive-bulb rounded-full"
             style={{
-              width: isUltraTight ? 3.5 : 4.5,
-              height: isUltraTight ? 3.5 : 4.5,
+              width: isUltraTight ? 3.2 : 4,
+              height: isUltraTight ? 3.2 : 4,
               backgroundColor: col,
               animationDelay: `${idx * 0.26}s`,
-              boxShadow: `0 0 8px 1.5px ${col}`,
+              boxShadow: `0 0 7px 1px ${col}`,
             }}
           />
         ))}
@@ -1621,23 +1739,19 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
       <div className="relative z-10 flex items-center justify-between gap-1 shrink-0 pt-0.5">
         <span
           className={`${
-            isUltraTight ? 'text-[9.5px]' : isTight ? 'text-[10.8px]' : 'text-[12.5px]'
-          } font-black tracking-wide leading-none truncate`}
+            isUltraTight ? 'text-[9.5px]' : isTight ? 'text-[10.8px]' : 'text-[12px]'
+          } font-semibold tracking-[0.02em] leading-none truncate text-amber-100`}
           style={{
-            fontFamily: 'var(--font-display)',
-            backgroundImage: 'linear-gradient(180deg, #FFFFFF 0%, #FEF08A 65%, #F59E0B 100%)',
-            WebkitBackgroundClip: 'text',
-            backgroundClip: 'text',
-            color: 'transparent',
-            filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.85))',
+            fontFamily: 'var(--font-sans)',
+            textShadow,
           }}
         >
           त्योहार · भारत
         </span>
-        <SculptedDiya3D size={isUltraTight ? 16 : isTight ? 19 : 23} />
+        <SculptedDiya3D size={isUltraTight ? 15 : isTight ? 18 : 21} />
       </div>
 
-      {/* 3 Sculpted Festival Rows with 3D Jewel Date Medallions */}
+      {/* 3 Sculpted Festival Rows with Clean Sleek Typography */}
       <div className="relative z-10 flex-1 flex flex-col justify-between min-h-0 mt-[2px]">
         {visibleFests.map((f, idx) => {
           const dayNum = f.date.replace(/[^0-9]/g, '') || String(23 + idx);
@@ -1646,33 +1760,33 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
             <div
               key={`${f.name}_${idx}`}
               className={`flex items-center justify-between gap-1.5 min-w-0 py-[1px] ${
-                idx > 0 ? 'border-t border-amber-100/15' : ''
+                idx > 0 ? 'border-t border-white/12' : ''
               }`}
             >
               <span
                 style={{
                   background: jewel.bg,
-                  boxShadow: `0 2px 6px ${jewel.glow}, inset 0 1px 1.5px rgba(255,255,255,0.92)`,
+                  boxShadow: `0 1.5px 5px ${jewel.glow}, inset 0 1px 1px rgba(255,255,255,0.88)`,
                 }}
                 className={`${
-                  isUltraTight ? 'w-[14px] h-[14px] text-[7.5px]' : 'w-[17px] h-[17px] text-[8.8px]'
-                } rounded-full font-black text-white flex items-center justify-center shrink-0 border border-white/60`}
+                  isUltraTight ? 'w-[14px] h-[14px] text-[7.5px]' : 'w-[16.5px] h-[16.5px] text-[8.5px]'
+                } rounded-full font-semibold text-white flex items-center justify-center shrink-0 border border-white/55 tabular-nums`}
               >
                 {dayNum}
               </span>
               <span
                 className={`${
-                  isUltraTight ? 'text-[8.5px]' : isTight ? 'text-[9.5px]' : 'text-[10.5px]'
-                } font-extrabold text-white truncate flex-1 leading-tight`}
-                style={{ textShadow }}
+                  isUltraTight ? 'text-[8.6px]' : isTight ? 'text-[9.6px]' : 'text-[10.6px]'
+                } font-medium text-white/95 truncate flex-1 leading-tight tracking-[0.01em]`}
+                style={{ textShadow, fontFamily: 'var(--font-sans)' }}
               >
                 {f.name}
               </span>
               <span
                 className={`${
                   isUltraTight ? 'text-[7.8px]' : 'text-[8.8px]'
-                } font-black text-amber-200 shrink-0 tabular-nums leading-tight`}
-                style={{ textShadow }}
+                } font-semibold text-amber-200/95 shrink-0 tabular-nums leading-tight`}
+                style={{ textShadow, fontFamily: 'var(--font-sans)' }}
               >
                 {f.daysLeft}
               </span>
@@ -1683,7 +1797,7 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
     </button>
   );
 
-  // ========================== 2. 3D BROADCAST STUDIO SPORTS & NEWS WIDGET ==========================
+  // ========================== 2. 8D BROADCAST STUDIO SPORTS & NEWS WIDGET ==========================
   const sportsCard = prefs.showSports && (
     <button
       type="button"
@@ -1693,61 +1807,71 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
         borderRadius: pillRadius,
         flex: portrait ? '0.96 1 0%' : '1.12 1 0%',
         backgroundImage:
-          'radial-gradient(ellipse 60% 55% at 15% 0%, rgba(16, 185, 129, 0.26) 0%, transparent 70%), radial-gradient(ellipse 55% 55% at 92% 0%, rgba(56, 189, 248, 0.26) 0%, transparent 70%), linear-gradient(158deg, rgba(255, 255, 255, 0.20) 0%, rgba(12, 74, 110, 0.22) 54%, rgba(255, 255, 255, 0.12) 100%)',
-        borderColor: 'rgba(209, 250, 229, 0.88)',
+          'radial-gradient(ellipse 62% 58% at 15% 0%, rgba(16, 185, 129, 0.28) 0%, transparent 72%), radial-gradient(ellipse 58% 58% at 92% 0%, rgba(52, 211, 153, 0.24) 0%, transparent 72%), linear-gradient(158deg, rgba(255, 255, 255, 0.24) 0%, rgba(6, 78, 59, 0.22) 54%, rgba(255, 255, 255, 0.14) 100%)',
         boxShadow:
-          '0 14px 30px -10px rgba(0,0,0,0.46), 0 0 22px -6px rgba(16, 185, 129, 0.42), inset 0 2.5px 4px rgba(255,255,255,0.94), inset 0 -3px 7px rgba(255,255,255,0.22)',
+          '0 18px 34px -12px rgba(0,0,0,0.50), 0 0 18px -3px rgba(52, 211, 153, 0.52), 0 0 6px -1px rgba(167, 243, 208, 0.42), inset 0 2px 3px rgba(255,255,255,0.95), inset 0 -3px 8px rgba(0,0,0,0.18)',
       }}
-      className="crystal-glass !overflow-visible relative min-w-0 px-2 py-1.5 flex flex-col justify-between text-left transition-transform active:scale-[0.98] cursor-pointer"
+      className="crystal-glass !overflow-visible relative min-w-0 px-2.5 py-1.5 flex flex-col justify-between text-left transition-transform active:scale-[0.98] cursor-pointer"
     >
-      <CrystalStarGlints variant="pill" accent="#34d399" accent2="#38bdf8" />
-      {/* Clean Broadcast Sports & News Header (No LIVE pill clutter) */}
+      <span
+        aria-hidden="true"
+        className="crystal-corner-polish"
+        style={{ borderRadius: pillRadius }}
+      />
+      <span
+        aria-hidden="true"
+        className="crystal-8d-prism-rim"
+        style={{
+          borderRadius: pillRadius + 1,
+          background:
+            'conic-gradient(from 190deg, #ffffff 0deg, #34d399 68deg, rgba(255,255,255,0.62) 148deg, #2dd4bf 232deg, #a7f3d0 308deg, #ffffff 360deg)',
+          filter: 'drop-shadow(0 0 5px rgba(52, 211, 153, 0.65))',
+        }}
+      />
+      <CrystalStarGlints variant="pill" accent="#34d399" accent2="#2dd4bf" />
+      {/* Clean Broadcast Sports & News Header */}
       <div className="relative z-10 flex items-center justify-between gap-1 shrink-0 min-w-0">
         <div className="flex items-center gap-1.5 min-w-0">
           <span
-            aria-hidden="true"
-            className="w-2 h-2 rounded-full bg-emerald-300 shrink-0 shadow-[0_0_8px_rgba(52,211,153,0.9)]"
-          />
-          <span
             className={`${
-              isUltraTight ? 'text-[8.5px]' : 'text-[10px]'
-            } font-black text-emerald-200 uppercase tracking-wider truncate leading-none`}
-            style={{ textShadow, fontFamily: 'var(--font-display)' }}
+              isUltraTight ? 'text-[8.4px]' : 'text-[9.8px]'
+            } font-semibold text-emerald-200 tracking-[0.06em] truncate leading-none`}
+            style={{ textShadow, fontFamily: 'var(--font-sans)' }}
           >
             {sportItem.league}
           </span>
         </div>
       </div>
 
-      {/* 3D Broadcast Scoreboard + Cleanly Separated Right-Side Floating Cricket/Football Emblem (ZERO Overlap!) */}
+      {/* 3D Broadcast Scoreboard + Cleanly Separated Right-Side Floating Cricket/Football Emblem */}
       <div className="relative z-10 flex items-center justify-between gap-2 min-h-0 min-w-0 py-0.5">
-        <div className="min-w-0 flex-1 space-y-0.5 pr-1">
+        <div className="min-w-0 flex-1 space-y-1 pr-1">
           <div
             className={`flex items-center justify-between gap-1.5 ${
-              isUltraTight ? 'text-[9.2px]' : 'text-[11px]'
-            } font-black leading-tight`}
+              isUltraTight ? 'text-[9.4px]' : 'text-[11px]'
+            } font-medium leading-tight`}
           >
-            <span className="text-white truncate" style={{ textShadow }}>
+            <span className="text-white truncate tracking-[0.01em]" style={{ textShadow, fontFamily: 'var(--font-sans)' }}>
               {sportItem.teamA}
             </span>
             <span
-              className="text-amber-300 tabular-nums shrink-0"
-              style={{ textShadow, fontFamily: 'var(--font-display)' }}
+              className="font-semibold text-amber-200 tabular-nums shrink-0"
+              style={{ textShadow, fontFamily: 'var(--font-sans)' }}
             >
               {sportItem.scoreA}
             </span>
           </div>
           <div
             className={`flex items-center justify-between gap-1.5 ${
-              isUltraTight ? 'text-[8.6px]' : 'text-[10px]'
-            } font-bold leading-tight`}
+              isUltraTight ? 'text-[8.8px]' : 'text-[10.2px]'
+            } font-medium leading-tight`}
           >
-            <span className="text-sky-100/90 truncate" style={{ textShadow }}>
+            <span className="text-white/85 truncate tracking-[0.01em]" style={{ textShadow, fontFamily: 'var(--font-sans)' }}>
               {sportItem.teamB}
             </span>
             <span
-              className="text-emerald-300 tabular-nums shrink-0"
-              style={{ textShadow, fontFamily: 'var(--font-display)' }}
+              className="font-semibold text-emerald-200 tabular-nums shrink-0"
+              style={{ textShadow, fontFamily: 'var(--font-sans)' }}
             >
               {sportItem.scoreB}
             </span>
@@ -1755,8 +1879,8 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
         </div>
 
         <div
-          className="shrink-0 flex items-center justify-center pl-1.5 border-l border-emerald-200/20"
-          style={{ width: sportIconSize + 8 }}
+          className="shrink-0 flex items-center justify-center pl-1.5 border-l border-white/15"
+          style={{ width: sportIconSize + 6 }}
         >
           <BroadcastStudioEmblem
             kind={sportItem.kind === 'football' ? 'FOOTBALL' : 'CRICKET'}
@@ -1765,13 +1889,13 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
         </div>
       </div>
 
-      {/* Illuminated Broadcast Ticker Footer */}
-      <div className="relative z-10 flex items-center justify-between gap-1 min-w-0 border-t border-emerald-200/20 pt-[2px]">
+      {/* Clean Sleek Broadcast Ticker Footer */}
+      <div className="relative z-10 flex items-center justify-between gap-1 min-w-0 border-t border-white/15 pt-[2.5px]">
         <span
           className={`${
-            isUltraTight ? 'text-[7.5px]' : 'text-[9px]'
-          } font-extrabold text-emerald-200 uppercase tracking-wide truncate leading-none`}
-          style={{ textShadow }}
+            isUltraTight ? 'text-[7.8px]' : 'text-[9px]'
+          } font-medium text-emerald-100/95 tracking-[0.01em] truncate leading-none`}
+          style={{ textShadow, fontFamily: 'var(--font-sans)' }}
         >
           {sportItem.note}
         </span>
@@ -1779,7 +1903,7 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
     </button>
   );
 
-  // ========================== 3. CRYSTAL HOROLOGY WATCH PILL (MATCHING ROUNDED 3D GLASS PILL + BORDERLESS DATE INSIDE DIAL) ==========================
+  // ========================== 3. 8D ROYAL AMETHYST-ORCHID & CHAMPAGNE HOROLOGY WATCH POD ==========================
   const watchCard = prefs.showClockWeather && (
     <button
       type="button"
@@ -1792,49 +1916,82 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
         borderRadius: pillRadius,
         flex: '0 0 auto',
         backgroundImage:
-          'radial-gradient(circle at 50% 20%, rgba(255, 255, 255, 0.38) 0%, rgba(254, 240, 138, 0.14) 50%, rgba(255, 255, 255, 0.14) 100%)',
-        borderColor: 'rgba(255, 255, 255, 0.90)',
+          'radial-gradient(circle at 50% 18%, rgba(250, 232, 255, 0.46) 0%, rgba(192, 132, 252, 0.24) 52%, rgba(232, 121, 249, 0.16) 100%)',
         boxShadow:
-          '0 14px 30px -10px rgba(0,0,0,0.44), 0 0 22px -6px rgba(251, 191, 36, 0.38), inset 0 2.5px 4px rgba(255,255,255,0.96), inset 0 -3px 7px rgba(255,255,255,0.26)',
+          '0 18px 34px -12px rgba(0,0,0,0.48), 0 0 22px -2px rgba(217, 70, 239, 0.62), 0 0 8px -1px rgba(245, 208, 254, 0.60), inset 0 2px 3px rgba(255,255,255,0.96), inset 0 -3px 8px rgba(0,0,0,0.16)',
       }}
       className="crystal-glass !overflow-visible relative min-w-0 p-[2px] flex items-center justify-center transition-transform active:scale-[0.98] cursor-pointer shrink-0"
     >
-      <CrystalStarGlints variant="pill" accent="#fde047" accent2="#38bdf8" />
+      <span
+        aria-hidden="true"
+        className="crystal-corner-polish"
+        style={{ borderRadius: pillRadius }}
+      />
+      <span
+        aria-hidden="true"
+        className="crystal-8d-prism-rim"
+        style={{
+          borderRadius: pillRadius + 1,
+          background:
+            'conic-gradient(from 180deg, #ffffff 0deg, #e879f9 64deg, #f5d0fe 140deg, #fde68a 220deg, #c084fc 300deg, #ffffff 360deg)',
+          filter: 'drop-shadow(0 0 6px rgba(232, 121, 249, 0.72))',
+        }}
+      />
+      <CrystalStarGlints variant="pill" accent="#f0abfc" accent2="#fde68a" />
       <div className="relative z-10 flex items-center justify-center shrink-0">
         <CelestialTourbillonClock size={watchSize} />
       </div>
     </button>
   );
 
-  // ========================== 4. REAL ROTATING MOON/SUN, STARS & CLOUDS WEATHER WIDGET (ALL CAPS) ==========================
+  // ========================== 4. 8D LIVE JIRIBAM MANIPUR WEATHER WIDGET ==========================
   const weatherCard = prefs.showClockWeather && (
     <button
       type="button"
+      data-testid="live-weather-card"
       onClick={() => {
-        const nextIdx = (weatherPresetIdx + 1) % WEATHER_PRESETS.length;
-        if (onWeatherModeChange) onWeatherModeChange(nextIdx);
-        else setLocalWeatherPresetIdx(nextIdx);
-        onToast(`WEATHER · ${WEATHER_PRESETS[nextIdx].label}`);
+        setWeatherSyncNonce((n) => n + 1);
+        onToast(
+          liveWeather.isLiveApi
+            ? `REFRESHING LIVE WEATHER · ${liveWeather.city}`
+            : 'SYNCING LIVE WEATHER · JIRIBAM, MANIPUR'
+        );
       }}
-      title="Tap to cycle live sky conditions"
+      title="Tap to refresh real-time weather"
       style={{
         height: activeBarH,
         borderRadius: pillRadius,
         flex: portrait ? '1.24 1 0%' : '1.24 1 0%',
         backgroundImage: weatherSkyBackdrop,
-        borderColor:
-          displayPhase === 'night'
-            ? 'rgba(224, 242, 254, 0.90)'
-            : 'rgba(255, 251, 235, 0.90)',
         boxShadow:
-          displayPhase === 'night'
-            ? '0 14px 30px -10px rgba(0,0,0,0.48), 0 0 22px -6px rgba(56, 189, 248, 0.45), inset 0 2.5px 4px rgba(255,255,255,0.94), inset 0 -3px 7px rgba(255,255,255,0.22)'
-            : '0 14px 30px -10px rgba(0,0,0,0.44), 0 0 22px -6px rgba(251, 191, 36, 0.45), inset 0 2.5px 4px rgba(255,255,255,0.96), inset 0 -3px 7px rgba(255,255,255,0.24)',
+          displayWeatherKind === 'storm' || displayWeatherKind === 'rain' || displayPhase === 'night'
+            ? '0 18px 34px -12px rgba(0,0,0,0.52), 0 0 18px -3px rgba(125, 211, 252, 0.52), 0 0 6px -1px rgba(224, 242, 254, 0.45), inset 0 2px 3px rgba(255,255,255,0.95), inset 0 -3px 8px rgba(0,0,0,0.20)'
+            : '0 18px 34px -12px rgba(0,0,0,0.50), 0 0 18px -3px rgba(251, 191, 36, 0.52), 0 0 6px -1px rgba(254, 240, 138, 0.45), inset 0 2px 3px rgba(255,255,255,0.95), inset 0 -3px 8px rgba(0,0,0,0.18)',
       }}
-      className="crystal-glass !overflow-visible relative min-w-0 px-2 py-1.5 flex flex-col justify-between text-left transition-all active:scale-[0.98] cursor-pointer"
+      className="crystal-glass !overflow-visible relative min-w-0 px-2.5 py-1.5 flex flex-col justify-between text-left transition-all active:scale-[0.98] cursor-pointer"
     >
-      <CrystalStarGlints variant="pill" accent="#7dd3fc" accent2="#fde047" />
-      {/* Full-Card Live Rotating Moon/Sun, Real 4-Point Sparkling Stars & Continuously Drifting Clouds */}
+      <span
+        aria-hidden="true"
+        className="crystal-corner-polish"
+        style={{ borderRadius: pillRadius }}
+      />
+      <span
+        aria-hidden="true"
+        className="crystal-8d-prism-rim"
+        style={{
+          borderRadius: pillRadius + 1,
+          background:
+            displayWeatherKind === 'storm' || displayWeatherKind === 'rain'
+              ? 'conic-gradient(from 200deg, #ffffff 0deg, #7dd3fc 75deg, rgba(255,255,255,0.65) 155deg, #c4b5fd 235deg, #e0f2fe 310deg, #ffffff 360deg)'
+              : 'conic-gradient(from 200deg, #ffffff 0deg, #fde047 75deg, rgba(255,255,255,0.65) 155deg, #fb923c 235deg, #fef08a 310deg, #ffffff 360deg)',
+          filter:
+            displayWeatherKind === 'storm' || displayWeatherKind === 'rain'
+              ? 'drop-shadow(0 0 5px rgba(125, 211, 252, 0.65))'
+              : 'drop-shadow(0 0 5px rgba(253, 224, 71, 0.65))',
+        }}
+      />
+      <CrystalStarGlints variant="pill" accent="#e0f2fe" accent2="#fde047" />
+      {/* Full-Card Live Sky Canvas (Rain/Storm/Overcast/Sun/Moon accurately matching real local weather) */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 overflow-hidden"
@@ -1843,29 +2000,32 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
         <RealAtmosphericSkyCanvas phase={displayPhase} kind={displayWeatherKind} />
       </div>
 
-      {/* Crisp ALL-CAPS Real Location + Live Temperature Overlay (ZERO redundant NIGHT pill!) */}
-      <div className="relative z-10 min-w-0 max-w-[66%]">
+      {/* Crisp Sleek Location + Clean Live Temperature Overlay */}
+      <div className="relative z-10 min-w-0 max-w-[74%]">
         <div
+          data-testid="live-weather-city"
           className={`${
             isUltraTight ? 'text-[8px]' : 'text-[9.5px]'
-          } font-black tracking-[0.12em] uppercase text-amber-200 leading-none truncate`}
-          style={{ textShadow, fontFamily: 'var(--font-display)' }}
+          } font-semibold tracking-[0.06em] uppercase text-amber-100 leading-none truncate`}
+          style={{ textShadow, fontFamily: 'var(--font-sans)' }}
         >
           {liveWeather.city}
         </div>
         <div
+          data-testid="live-weather-temp"
           className={`${
-            isUltraTight ? 'text-[19px]' : isTight ? 'text-[23px]' : 'text-[27px]'
-          } font-black text-white leading-tight tabular-nums tracking-tight`}
-          style={{ textShadow, fontFamily: 'var(--font-display)' }}
+            isUltraTight ? 'text-[18.5px]' : isTight ? 'text-[22px]' : 'text-[26px]'
+          } font-semibold text-white leading-tight tabular-nums tracking-tight mt-0.5`}
+          style={{ textShadow, fontFamily: 'var(--font-sans)' }}
         >
-          {displayTemp}°C
+          {displayTemp !== null ? `${displayTemp}°C` : '--°C'}
         </div>
         <div
+          data-testid="live-weather-label"
           className={`${
             isUltraTight ? 'text-[7.5px]' : 'text-[8.8px]'
-          } font-extrabold uppercase tracking-wider text-sky-100 leading-none truncate`}
-          style={{ textShadow }}
+          } font-medium tracking-[0.04em] text-white/90 leading-none truncate`}
+          style={{ textShadow, fontFamily: 'var(--font-sans)' }}
         >
           {displayWeatherLabel}
         </div>
@@ -1875,10 +2035,12 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
         <div
           className={`${
             isUltraTight ? 'text-[7.2px]' : 'text-[8.4px]'
-          } relative z-10 font-extrabold uppercase tracking-wide text-white/95 truncate tabular-nums leading-none border-t border-white/20 pt-[2px]`}
-          style={{ textShadow }}
+          } relative z-10 font-medium tracking-[0.02em] text-white/90 truncate tabular-nums leading-none border-t border-white/15 pt-[2.5px]`}
+          style={{ textShadow, fontFamily: 'var(--font-sans)' }}
         >
-          H:{liveWeather.hi}° L:{liveWeather.lo}° · RH {liveWeather.humidity}% · {liveWeather.wind} KM/H
+          {liveWeather.isLiveApi && liveWeather.hi !== null && liveWeather.lo !== null
+            ? `H:${liveWeather.hi}° L:${liveWeather.lo}° · RH ${liveWeather.humidity ?? '--'}% · ${liveWeather.wind ?? '--'} km/h`
+            : 'Detecting live weather...'}
         </div>
       )}
     </button>
@@ -1888,7 +2050,7 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
   const dividerEl = (
     <span
       aria-hidden="true"
-      className="w-px self-stretch my-2.5 bg-gradient-to-b from-transparent via-white/30 to-transparent shrink-0"
+      className="w-px self-stretch my-2.5 bg-gradient-to-b from-transparent via-white/25 to-transparent shrink-0"
     />
   );
 
@@ -1901,30 +2063,44 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
         paddingLeft: statsPadX,
         paddingRight: statsPadX,
         backgroundImage:
-          'linear-gradient(158deg, rgba(255, 255, 255, 0.22) 0%, rgba(15, 23, 42, 0.22) 52%, rgba(255, 255, 255, 0.14) 100%)',
-        borderColor: 'rgba(241, 245, 249, 0.90)',
+          'radial-gradient(ellipse 60% 55% at 22% 0%, rgba(52, 211, 153, 0.22) 0%, transparent 72%), radial-gradient(ellipse 55% 55% at 84% 0%, rgba(216, 180, 254, 0.24) 0%, transparent 72%), linear-gradient(158deg, rgba(255, 255, 255, 0.24) 0%, rgba(15, 23, 42, 0.24) 52%, rgba(255, 255, 255, 0.14) 100%)',
         boxShadow:
-          '0 14px 30px -10px rgba(0,0,0,0.46), inset 0 2.5px 4px rgba(255,255,255,0.96), inset 0 -3px 7px rgba(255,255,255,0.24)',
+          '0 18px 34px -12px rgba(0,0,0,0.52), 0 0 18px -3px rgba(192, 132, 252, 0.48), 0 0 6px -1px rgba(233, 213, 255, 0.42), inset 0 2px 3px rgba(255,255,255,0.95), inset 0 -3px 8px rgba(0,0,0,0.20)',
       }}
       className="crystal-glass !overflow-visible relative min-w-0 py-0.5 flex items-stretch justify-around"
     >
-      <CrystalStarGlints variant="pill" accent="#38bdf8" accent2="#c084fc" />
+      <span
+        aria-hidden="true"
+        className="crystal-corner-polish"
+        style={{ borderRadius: pillRadius }}
+      />
+      <span
+        aria-hidden="true"
+        className="crystal-8d-prism-rim"
+        style={{
+          borderRadius: pillRadius + 1,
+          background:
+            'conic-gradient(from 215deg, #ffffff 0deg, #5eead4 72deg, rgba(255,255,255,0.65) 148deg, #d8b4fe 228deg, #f472b6 305deg, #ffffff 360deg)',
+          filter: 'drop-shadow(0 0 5px rgba(216, 180, 254, 0.62))',
+        }}
+      />
+      <CrystalStarGlints variant="pill" accent="#5eead4" accent2="#d8b4fe" />
       <button
         type="button"
         onClick={handleCleanRam}
         title="Tap to boost RAM"
-        className="flex-1 min-w-0 rounded-2xl hover:bg-white/[0.10] px-0.5 py-0.5 flex flex-col items-center justify-center gap-[1px] transition-all active:scale-95 cursor-pointer"
+        className="flex-1 min-w-0 rounded-2xl hover:bg-white/[0.10] px-0.5 py-0.5 flex flex-col items-center justify-center gap-[1.5px] transition-all active:scale-95 cursor-pointer"
       >
         <LuxuryTelemetryDial kind="ram" value={ramPct} size={gaugeSize} />
         <span
-          className={`${compactLabels ? 'text-[7.8px]' : 'text-[9px]'} font-black tracking-[0.12em] text-cyan-300 leading-none uppercase`}
-          style={{ textShadow, fontFamily: 'var(--font-display)' }}
+          className={`${compactLabels ? 'text-[7.6px]' : 'text-[8.8px]'} font-semibold tracking-[0.08em] text-teal-200 leading-none uppercase`}
+          style={{ textShadow, fontFamily: 'var(--font-sans)' }}
         >
           RAM
         </span>
         <span
-          className={`${compactLabels ? 'text-[7.8px]' : 'text-[9px]'} font-black text-white leading-none tabular-nums truncate max-w-full`}
-          style={{ textShadow }}
+          className={`${compactLabels ? 'text-[7.6px]' : 'text-[8.8px]'} font-medium text-white/95 leading-none tabular-nums truncate max-w-full`}
+          style={{ textShadow, fontFamily: 'var(--font-sans)' }}
         >
           {compactLabels ? `${ramPct}%` : `${ramPct}% · ${ramFreeGb.toFixed(1)}G`}
         </span>
@@ -1935,18 +2111,18 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
       <button
         type="button"
         onClick={() => onToast(`CPU LOAD · ${cpuPct}% ACTIVE`)}
-        className="flex-1 min-w-0 rounded-2xl hover:bg-white/[0.10] px-0.5 py-0.5 flex flex-col items-center justify-center gap-[1px] transition-all active:scale-95 cursor-pointer"
+        className="flex-1 min-w-0 rounded-2xl hover:bg-white/[0.10] px-0.5 py-0.5 flex flex-col items-center justify-center gap-[1.5px] transition-all active:scale-95 cursor-pointer"
       >
         <LuxuryTelemetryDial kind="cpu" value={cpuPct} size={gaugeSize} />
         <span
-          className={`${compactLabels ? 'text-[7.8px]' : 'text-[9px]'} font-black tracking-[0.12em] text-amber-300 leading-none uppercase`}
-          style={{ textShadow, fontFamily: 'var(--font-display)' }}
+          className={`${compactLabels ? 'text-[7.6px]' : 'text-[8.8px]'} font-semibold tracking-[0.08em] text-amber-200 leading-none uppercase`}
+          style={{ textShadow, fontFamily: 'var(--font-sans)' }}
         >
           CPU
         </span>
         <span
-          className={`${compactLabels ? 'text-[7.8px]' : 'text-[9px]'} font-black text-white leading-none tabular-nums truncate max-w-full`}
-          style={{ textShadow }}
+          className={`${compactLabels ? 'text-[7.6px]' : 'text-[8.8px]'} font-medium text-white/95 leading-none tabular-nums truncate max-w-full`}
+          style={{ textShadow, fontFamily: 'var(--font-sans)' }}
         >
           {`${cpuPct}%`}
         </span>
@@ -1957,18 +2133,18 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
       <button
         type="button"
         onClick={() => onToast(`STORAGE · 137.4 GB FREE (${storagePct}% USED)`)}
-        className="flex-1 min-w-0 rounded-2xl hover:bg-white/[0.10] px-0.5 py-0.5 flex flex-col items-center justify-center gap-[1px] transition-all active:scale-95 cursor-pointer"
+        className="flex-1 min-w-0 rounded-2xl hover:bg-white/[0.10] px-0.5 py-0.5 flex flex-col items-center justify-center gap-[1.5px] transition-all active:scale-95 cursor-pointer"
       >
         <LuxuryTelemetryDial kind="storage" value={storagePct} size={gaugeSize} />
         <span
-          className={`${compactLabels ? 'text-[7.8px]' : 'text-[9px]'} font-black tracking-[0.12em] text-purple-300 leading-none uppercase`}
-          style={{ textShadow, fontFamily: 'var(--font-display)' }}
+          className={`${compactLabels ? 'text-[7.6px]' : 'text-[8.8px]'} font-semibold tracking-[0.08em] text-purple-200 leading-none uppercase`}
+          style={{ textShadow, fontFamily: 'var(--font-sans)' }}
         >
           {compactLabels ? 'STOR' : 'STORAGE'}
         </span>
         <span
-          className={`${compactLabels ? 'text-[7.8px]' : 'text-[9px]'} font-black text-white leading-none tabular-nums truncate max-w-full`}
-          style={{ textShadow }}
+          className={`${compactLabels ? 'text-[7.6px]' : 'text-[8.8px]'} font-medium text-white/95 leading-none tabular-nums truncate max-w-full`}
+          style={{ textShadow, fontFamily: 'var(--font-sans)' }}
         >
           {compactLabels ? `${storagePct}%` : `${storagePct}% · 137G`}
         </span>
@@ -1980,20 +2156,20 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
         type="button"
         onClick={handleSpeedSweep}
         title="Tap to test network speed"
-        className="flex-1 min-w-0 rounded-2xl hover:bg-white/[0.10] px-0.5 py-0.5 flex flex-col items-center justify-center gap-[1px] transition-all active:scale-95 cursor-pointer"
+        className="flex-1 min-w-0 rounded-2xl hover:bg-white/[0.10] px-0.5 py-0.5 flex flex-col items-center justify-center gap-[1.5px] transition-all active:scale-95 cursor-pointer"
       >
         <LuxuryTelemetryDial kind="speed" value={netMbPerSec} size={gaugeSize} />
         <span
-          className={`${compactLabels ? 'text-[7.8px]' : 'text-[9px]'} font-black tracking-[0.12em] text-emerald-300 leading-none uppercase`}
-          style={{ textShadow, fontFamily: 'var(--font-display)' }}
+          className={`${compactLabels ? 'text-[7.6px]' : 'text-[8.8px]'} font-semibold tracking-[0.08em] text-emerald-200 leading-none uppercase`}
+          style={{ textShadow, fontFamily: 'var(--font-sans)' }}
         >
           NET
         </span>
         <span
-          className={`${compactLabels ? 'text-[7.2px]' : 'text-[8.4px]'} font-black text-white leading-none tabular-nums truncate max-w-full uppercase`}
-          style={{ textShadow }}
+          className={`${compactLabels ? 'text-[7.2px]' : 'text-[8.4px]'} font-medium text-white/95 leading-none tabular-nums truncate max-w-full`}
+          style={{ textShadow, fontFamily: 'var(--font-sans)' }}
         >
-          {`${netMbPerSec.toFixed(1)} MB/S`}
+          {`${netMbPerSec.toFixed(1)} MB/s`}
         </span>
       </button>
     </div>
@@ -2005,7 +2181,7 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
       style={{
         paddingLeft: `calc(env(safe-area-inset-left, 0px) + ${outerPadX}px)`,
         paddingRight: `calc(env(safe-area-inset-right, 0px) + ${outerPadX}px)`,
-        paddingTop: `calc(env(safe-area-inset-top, 0px) + 3px)`,
+        paddingTop: `calc(env(safe-area-inset-top, 0px) + 2px)`,
       }}
       className="relative z-20 w-full pb-0.5 shrink-0"
     >

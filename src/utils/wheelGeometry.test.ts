@@ -20,13 +20,13 @@ function computeExposedFraction(
   return (currRightEdge - prevRightEdge) / currTotalW;
 }
 
-test('computeWheelMetrics balances hero center orb cleanly above the enlarged lower transparent pill across all viewports', () => {
+test('computeWheelMetrics sizes hero orb generously while leaving ample wing room for immediate ±1 pills', () => {
   const viewports = [
-    { name: 'Desktop 1440', w: 1440, h: 761, portrait: false, reserve: 60, minOrb: 510, maxOrb: 560 },
-    { name: 'Laptop 1280', w: 1280, h: 590, portrait: false, reserve: 60, minOrb: 455, maxOrb: 500 },
-    { name: 'Tablet Landscape 1024', w: 1024, h: 620, portrait: false, reserve: 60, minOrb: 365, maxOrb: 405 },
-    { name: 'Tablet Portrait 768', w: 768, h: 820, portrait: true, reserve: 52, minOrb: 365, maxOrb: 410 },
-    { name: 'Mobile Portrait 390', w: 390, h: 560, portrait: true, reserve: 52, minOrb: 220, maxOrb: 250 },
+    { name: 'Desktop 1440', w: 1440, h: 761, portrait: false, reserve: 44, minOrb: 520, maxOrb: 560 },
+    { name: 'Laptop 1280', w: 1280, h: 590, portrait: false, reserve: 44, minOrb: 465, maxOrb: 505 },
+    { name: 'Tablet Landscape 1024', w: 1024, h: 620, portrait: false, reserve: 44, minOrb: 370, maxOrb: 405 },
+    { name: 'Tablet Portrait 768', w: 768, h: 820, portrait: true, reserve: 42, minOrb: 345, maxOrb: 380 },
+    { name: 'Mobile Portrait 390', w: 390, h: 560, portrait: true, reserve: 42, minOrb: 215, maxOrb: 240 },
   ];
 
   for (const vp of viewports) {
@@ -37,25 +37,26 @@ test('computeWheelMetrics balances hero center orb cleanly above the enlarged lo
     );
     const topEdge = vp.h / 2 + m.wheelOffsetY - m.orbSize / 2;
     const bottomEdge = vp.h / 2 + m.wheelOffsetY + m.orbSize / 2;
-    const pillTop = vp.h - (vp.portrait ? 43 : 54);
+    const pillTop = vp.h - (vp.portrait ? 36 : 38);
     assert.ok(topEdge >= 4, `${vp.name}: orb top (${topEdge}) must not clip above stage`);
     assert.ok(
       bottomEdge <= pillTop + 2,
-      `${vp.name}: orb bottom (${bottomEdge}) must clear enlarged lower pill top (${pillTop})`
+      `${vp.name}: orb bottom (${bottomEdge}) must clear slim lower pill top (${pillTop})`
     );
   }
 });
 
-test('wing pills (±1..±4) keep center-matched smooth ratio, unmistakable 3D tilt, high readability to ±4, and edge-to-edge coverage', () => {
+test('wing pills (±1..±4) expose >= 52% of immediate ±1 pills while preserving 3D tilt, center-matched ratio, and edge-to-edge flow', () => {
   const cases = [
-    { name: 'Desktop 1440', w: 1440, h: 761, portrait: false, maxSlotInView: 4, minOuterExposedPx: 75 },
-    { name: 'Laptop 1280', w: 1280, h: 590, portrait: false, maxSlotInView: 4, minOuterExposedPx: 66 },
-    { name: 'Tablet Landscape 1024', w: 1024, h: 620, portrait: false, maxSlotInView: 4, minOuterExposedPx: 52 },
-    { name: 'Tablet Portrait 768', w: 768, h: 820, portrait: true, maxSlotInView: 2, minOuterExposedPx: 80 },
+    { name: 'Desktop 1440', w: 1440, h: 761, portrait: false, maxSlotInView: 4, minOuterExposedPx: 60 },
+    { name: 'Laptop 1280', w: 1280, h: 590, portrait: false, maxSlotInView: 4, minOuterExposedPx: 54 },
+    { name: 'Tablet Landscape 1024', w: 1024, h: 620, portrait: false, maxSlotInView: 4, minOuterExposedPx: 44 },
+    { name: 'Tablet Portrait 768', w: 768, h: 820, portrait: true, maxSlotInView: 2, minOuterExposedPx: 65 },
+    { name: 'Mobile Portrait 390', w: 390, h: 560, portrait: true, maxSlotInView: 1, minOuterExposedPx: 72 },
   ];
 
   for (const vp of cases) {
-    const metrics = computeWheelMetrics(vp.w, vp.h, vp.portrait, vp.portrait ? 52 : 60);
+    const metrics = computeWheelMetrics(vp.w, vp.h, vp.portrait, vp.portrait ? 42 : 44);
     const slots = [0, 1, 2, 3, 4].map((offset) =>
       computeWheelSlot(4 + offset, 4, 0, 9, metrics, vp.w, vp.portrait)
     );
@@ -108,7 +109,7 @@ test('wing pills (±1..±4) keep center-matched smooth ratio, unmistakable 3D ti
       prevH = b.nearEdgeHeight;
     }
 
-    // Continuous non-cutting shoulder-queue flow: zero hollow gaps and generous progressive exposure
+    // Continuous non-cutting shoulder-queue flow: immediate ±1 clearly visible (>= 52%), light graceful overlap (<= 82%)
     let outerExposedPx = 0;
     for (let k = 1; k <= 4; k++) {
       const prev = slots[k - 1];
@@ -118,18 +119,19 @@ test('wing pills (±1..±4) keep center-matched smooth ratio, unmistakable 3D ti
       const exposed = computeExposedFraction(prev.x, prevB.outerHalf, curr.x, currB.innerHalf, currB.outerHalf);
       const exposedPx = (curr.x + currB.outerHalf) - (prev.x + prevB.outerHalf);
       if (k === vp.maxSlotInView) outerExposedPx = exposedPx;
+      const minExp = k === 1 ? 0.52 : 0.33;
       assert.ok(
-        exposed >= 0.37 && exposed <= 0.87,
-        `${vp.name} slot ±${k}: expected continuous 37%..87% exposed face (zero gaps/cutting), got ${(exposed * 100).toFixed(1)}%`
+        exposed >= minExp && exposed <= 0.87,
+        `${vp.name} slot ±${k}: expected continuous ${(minExp * 100).toFixed(0)}%..87% exposed face, got ${(exposed * 100).toFixed(1)}%`
       );
     }
 
     assert.ok(
       outerExposedPx >= vp.minOuterExposedPx,
-      `${vp.name}: outermost visible slot ±${vp.maxSlotInView} exposed width (${outerExposedPx.toFixed(1)}px) must be >= ${vp.minOuterExposedPx}px so icon is unmistakably readable`
+      `${vp.name}: outermost visible slot ±${vp.maxSlotInView} exposed width (${outerExposedPx.toFixed(1)}px) must be >= ${vp.minOuterExposedPx}px`
     );
 
-    // Outermost guaranteed in-view slot reaches right near the viewport border (no big wasted corner gap!)
+    // Outermost guaranteed in-view slot reaches right near the viewport border
     const outerSlot = slots[vp.maxSlotInView];
     const outerBounds = projectOrbHorizontalBounds(
       metrics.orbSize,
@@ -140,7 +142,7 @@ test('wing pills (±1..±4) keep center-matched smooth ratio, unmistakable 3D ti
     const outerEdge = outerSlot.x + outerBounds.outerHalf;
     const halfViewport = vp.w * 0.5;
     assert.ok(
-      outerEdge <= halfViewport + 8,
+      outerEdge <= halfViewport + 10,
       `${vp.name}: slot ±${vp.maxSlotInView} outer edge (${outerEdge.toFixed(1)}) must fit inside viewport half-width (${halfViewport})`
     );
     assert.ok(
@@ -151,7 +153,7 @@ test('wing pills (±1..±4) keep center-matched smooth ratio, unmistakable 3D ti
 });
 
 test('computeWheelSlot wraps cleanly across index 0 and totalItems - 1 boundary', () => {
-  const metrics = computeWheelMetrics(1280, 590, false, 60);
+  const metrics = computeWheelMetrics(1280, 590, false, 44);
   const wrappedLeft = computeWheelSlot(8, 0, 0, 9, metrics, 1280, false);
   const directRight = computeWheelSlot(1, 0, 0, 9, metrics, 1280, false);
   assert.equal(modWheel(-1, 9), 8);

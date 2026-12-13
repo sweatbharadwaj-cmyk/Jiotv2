@@ -52,9 +52,9 @@ const WING_SCALES = [1.0, 0.84, 0.74, 0.65, 0.57] as const;
 // from ±1 to ±4 keeps its 3D slanted silhouette while its circular icon remains clearly readable.
 const WING_TILT_DEGS = [0, 38, 45, 51, 56] as const;
 
-// Progressive exposure weights so outer pills (±2..±4) reveal slightly more of their tilted face
-// instead of collapsing into narrow slivers, flowing continuously from first to last edge-to-edge.
-const WING_EXPOSURE_WEIGHTS = [0, 0.90, 0.98, 1.08, 1.20] as const;
+// Generous showcase weight on immediate ±1 wings (~54%–58% clearly exposed, light overlap behind center)
+// while ±2..±4 flow continuously to both screen edges with zero hollow gaps and full readability.
+const WING_EXPOSURE_WEIGHTS = [0, 1.50, 0.96, 0.92, 0.98] as const;
 
 // Balanced architectural 3D perspective (2.05x orbSize): crisp trapezoid 3D slant (nearEdge / farEdge >= 1.24)
 // while keeping the projected visual height strictly descending from Center -> ±1 -> ±2 -> ±3 -> ±4.
@@ -117,14 +117,16 @@ function computeWingQueueSteps(
   }
 
   const idealBase = weightedWidthSum > 0 ? availableWingW / weightedWidthSum : 0.56;
-  const baseExposed = clampWheel(idealBase, 0.36, 0.78);
+  const baseExposed = clampWheel(idealBase, 0.34, 0.78);
 
   const xPos: number[] = [0];
   const steps: number[] = [0];
   let prevOuterEdge = orbSize * 0.5;
 
   for (let k = 1; k < WING_SCALES.length; k++) {
-    const slotExposed = clampWheel(baseExposed * WING_EXPOSURE_WEIGHTS[k], 0.38, 0.86);
+    const minSlotExp = k === 1 ? 0.53 : 0.34;
+    const maxSlotExp = k === 1 ? 0.80 : 0.86;
+    const slotExposed = clampWheel(baseExposed * WING_EXPOSURE_WEIGHTS[k], minSlotExp, maxSlotExp);
     const currOuterEdge = prevOuterEdge + slotExposed * bounds[k].totalWidth;
     const xk = currOuterEdge - bounds[k].outerHalf;
     steps.push(Math.max(orbSize * 0.09, xk - xPos[k - 1]));
@@ -140,29 +142,29 @@ function computeWingQueueSteps(
  * Home, S.OTT+, S.Music+, and Radio 360° wheels.
  *
  * Balanced hero + generous wing stage sizing:
- * - Keeps the Center Pill bold and commanding while reserving ample horizontal room
- *   so all 4 left & right tilted wing pills (±1..±4) stay large, clear, and flow edge-to-edge.
- * - Reserves clean space at the bottom for the enlarged transparent active name pill.
+ * - Uniformly enlarges the Center Pill and all 4 left & right tilted wing pills (±1..±4)
+ *   while preserving their exact scale ratios, 3D tilt angles, and edge-to-edge flow.
+ * - Reserves compact space at the bottom for the slim hexagonal transparent active name pill.
  */
 export function computeWheelMetrics(
   stageW: number,
   stageH: number,
   portrait: boolean,
-  reserveBottomPx = 58
+  reserveBottomPx = 44
 ): WheelStageMetrics {
-  const bottomSafePx = Math.max(50, reserveBottomPx);
+  const bottomSafePx = Math.max(40, reserveBottomPx);
   const topSafePx = portrait ? 8 : 6;
   const maxOrbH = Math.max(180, Math.floor(stageH - bottomSafePx - topSafePx));
 
   const widthCap = portrait
     ? stageW >= 580
-      ? Math.round(stageW * 0.50)
-      : Math.round(stageW * 0.60)
+      ? Math.round(stageW * 0.46)
+      : Math.round(stageW * 0.57)
     : Math.round(stageW * 0.375);
 
-  const rawOrbSize = Math.min(Math.round(maxOrbH * 0.95), widthCap);
+  const rawOrbSize = Math.min(Math.round(maxOrbH * 0.97), widthCap);
   const labelZoneH = 0;
-  const orbSize = Math.max(176, Math.min(rawOrbSize, maxOrbH));
+  const orbSize = Math.max(184, Math.min(rawOrbSize, maxOrbH));
   const itemW = orbSize;
   const itemH = orbSize;
   const iconSize = Math.round(orbSize * 0.82);
@@ -250,7 +252,12 @@ export function computeWheelSlot(
   const rotX = a < 0.001 ? 0 : 1.0 + Math.min(1.8, a * 0.45);
   const rotZ = 0;
   const arcLiftY = 0;
-  const depthZ = a < 0.001 ? 0 : -Math.round(Math.min(120, a * 26));
+  const depthZ =
+    a < 0.001
+      ? 0
+      : a <= 1
+      ? -Math.round(14 * a)
+      : -Math.round(14 + Math.min(98, (a - 1) * 28));
 
   const baseAlpha = a < 1 ? 1 - 0.01 * a : Math.max(0.92, 0.99 - 0.022 * (a - 1));
   const isPhonePortrait = portrait && stageW < 580;

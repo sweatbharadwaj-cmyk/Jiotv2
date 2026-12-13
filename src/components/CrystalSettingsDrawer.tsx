@@ -109,15 +109,6 @@ interface CrystalSettingsDrawerProps {
   onToast: (msg: string) => void;
 }
 
-const WEATHER_MODE_LABELS = [
-  'Auto Real-Time Sky',
-  'Sunny Clear Day',
-  'Golden Dusk Clouds',
-  'Live Rain Showers',
-  'Starry Moonlit Night',
-  'Night Thunderstorm',
-];
-
 const GlossyToggle: React.FC<{ checked: boolean; color?: 'orange' | 'green' }> = ({
   checked,
   color = 'orange',
@@ -1337,28 +1328,14 @@ export const CrystalSettingsDrawer: React.FC<CrystalSettingsDrawerProps> = ({
             {/* ==================== 12. THEMES & WEATHER ==================== */}
             {tab === 'THEMES' && (
               <div className="space-y-3">
-                <div className="rounded-[22px] border border-white/55 bg-white/10 p-3 space-y-2">
+                <div className="rounded-[22px] border border-white/55 bg-white/10 p-3 space-y-1.5">
                   <div className="text-[11px] font-black uppercase text-white/90 px-1 flex items-center gap-1.5">
                     <CloudSun className="w-3.5 h-3.5 text-amber-200" />
-                    <span>Live Top Weather Sky Scene</span>
+                    <span>Live District Weather Sync</span>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {WEATHER_MODE_LABELS.map((label, idx) => (
-                      <button
-                        key={label}
-                        type="button"
-                        onClick={() => {
-                          onUpdateExtended({ weatherMode: idx });
-                          onToast(`Weather Sky: ${label}`);
-                        }}
-                        className={`menu-coral-pill h-9 rounded-full px-3 text-[11px] font-black truncate cursor-pointer ${
-                          extended.weatherMode === idx ? 'menu-coral-pill-active' : ''
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
+                  <p className="text-[11px] font-semibold text-white/80 px-1 leading-relaxed">
+                    Top weather widget automatically detects your real district &amp; live sky conditions (rain, clouds, sun, night). Tap the weather card anytime to refresh immediately.
+                  </p>
                 </div>
 
                 <div className="rounded-[22px] border border-white/55 bg-white/10 p-3 space-y-2">

@@ -205,7 +205,7 @@ export const HomeWheel3D: React.FC<HomeWheel3DProps> = ({
   // ============================================================================
   // ENLARGED HERO + DRAMATIC 3D GEOMETRIC SLANT (SHARED ACROSS ALL 360° WHEELS)
   // ============================================================================
-  const metrics = computeWheelMetrics(stage.w, stage.h, portrait, portrait ? 52 : 60);
+  const metrics = computeWheelMetrics(stage.w, stage.h, portrait, portrait ? 42 : 44);
   const { orbSize, itemW, itemH, iconSize, wheelOffsetY, perCardPx, localPerspectivePx } = metrics;
 
   const handlePointerDown = (e: React.PointerEvent) => {
@@ -383,32 +383,32 @@ export const HomeWheel3D: React.FC<HomeWheel3DProps> = ({
                 isCenter ? 'coverflow-glass-card-active-slot' : 'coverflow-glass-card-slot'
               }`}
             >
-              {/* 100% ULTRA-TRANSPARENT 360° CRYSTAL SPHERE WITH BESPOKE JEWEL RIM & DIAMOND SHINE PINS */}
+              {/* 100% ULTRA-TRANSPARENT 360° CRYSTAL SPHERE WITH BESPOKE SUBTLE NEON RIM & DIAMOND SHINE PINS */}
               <div
                 style={{
                   width: orbSize,
                   height: orbSize,
                   boxShadow: isCenter
-                    ? `0 24px 50px -14px rgba(0,0,0,0.52), 0 0 18px -1px ${tile.c1}dd, 0 0 36px -4px ${tile.c2}aa, inset 0 0 12px -2px ${tile.c1}77, inset 0 2.5px 4px rgba(255,255,255,0.95)`
-                    : `0 14px 28px -12px rgba(0,0,0,0.38), 0 0 10px -2px ${tile.c1}aa, inset 0 0 8px -2px ${tile.c1}44, inset 0 1.5px 2px rgba(255,255,255,0.78)`,
+                    ? `0 24px 50px -14px rgba(0,0,0,0.48), 0 0 18px 0px ${tile.c1}e8, 0 0 38px -2px ${tile.c2}aa, inset 0 0 14px -2px ${tile.c1}88, inset 0 2.5px 4px rgba(255,255,255,0.96)`
+                    : `0 14px 28px -12px rgba(0,0,0,0.36), 0 0 14px -1px ${tile.c1}cc, 0 0 24px -5px ${tile.c2}88, inset 0 0 10px -2px ${tile.c1}66, inset 0 1.5px 2px rgba(255,255,255,0.82)`,
                 }}
                 className={`relative rounded-full flex items-center justify-center shrink-0 ${
                   isCenter ? 'crystal-sphere-orb-active' : 'crystal-sphere-orb'
                 }`}
               >
-                {/* Signature Outer Orbital Jewel Halo Ring (Per-Tile Custom Color!) */}
+                {/* Signature Outer Orbital Subtle Neon Halo Ring (Per-Tile Custom Color!) */}
                 {isCenter && (
                   <span
                     aria-hidden="true"
                     className="pointer-events-none absolute -inset-2.5 rounded-full neon-ring-breathe"
                     style={{
-                      border: `1.3px dashed ${r3}cc`,
-                      boxShadow: `0 0 24px -4px ${tile.c1}cc, 0 0 14px -4px ${tile.c2}99`,
+                      border: `1.35px dashed ${r3}d8`,
+                      boxShadow: `0 0 24px -3px ${tile.c1}dd, 0 0 14px -3px ${tile.c2}aa`,
                     }}
                   />
                 )}
 
-                {/* Unique Per-Orb Metallic Jewel Band (Zero Monotonous Gold on Every Card!) */}
+                {/* Unique Per-Orb Neon Crystal Rim Band */}
                 <span
                   aria-hidden="true"
                   className={
@@ -419,10 +419,10 @@ export const HomeWheel3D: React.FC<HomeWheel3DProps> = ({
                   style={{
                     background: isCenter
                       ? `conic-gradient(from 205deg, ${r0} 0deg, ${r1} 62deg, ${r0} 126deg, ${r2} 205deg, ${r3} 288deg, ${r0} 360deg)`
-                      : `conic-gradient(from 165deg, ${r0}ee 0deg, ${r1}dd 95deg, rgba(255,255,255,0.45) 190deg, ${r2}cc 280deg, ${r0}ee 360deg)`,
+                      : `conic-gradient(from 165deg, ${r0}f5 0deg, ${r1}ee 85deg, ${r3}cc 175deg, ${r2}ee 270deg, ${r0}f5 360deg)`,
                     filter: isCenter
-                      ? `drop-shadow(0 0 7px ${tile.c1}ee) drop-shadow(0 0 14px ${tile.c2}99)`
-                      : `drop-shadow(0 0 4px ${tile.c1}aa)`,
+                      ? `drop-shadow(0 0 8px ${tile.c1}f5) drop-shadow(0 0 16px ${tile.c2}aa)`
+                      : `drop-shadow(0 0 6px ${tile.c1}dd) drop-shadow(0 0 10px ${tile.c2}77)`,
                   }}
                 />
 
@@ -473,7 +473,7 @@ export const HomeWheel3D: React.FC<HomeWheel3DProps> = ({
                   )}
                 </div>
 
-                {/* Dead-Center Luxury 3D Circular Emblem Floating Inside Pure 3D Optical Glass */}
+                {/* Dead-Center Round Original Turn-1 Emblem Floating Inside Pure 3D Optical Glass */}
                 <div
                   className={`relative z-10 flex items-center justify-center ${
                     isCenter ? 'transition-transform duration-300 ease-out hover:scale-[1.03]' : ''
@@ -487,14 +487,14 @@ export const HomeWheel3D: React.FC<HomeWheel3DProps> = ({
         })}
       </div>
 
-      {/* Enlarged, Lowered, Transparent Polished Hexagonal Crystal Badge (Exact Chamfered Shape, Menu-Button Glass Polish, ZERO Blur) */}
+      {/* Slim, Compact, Transparent Polished Hexagonal Crystal Badge (Exact Chamfered Shape, Menu-Button Glass Polish, ZERO Blur) */}
       <div
         data-testid="home-wheel-fixed-pill"
         className="pointer-events-none absolute left-1/2 -translate-x-1/2 z-30 inline-flex items-center justify-center"
         style={{
-          bottom: portrait || stage.w < 540 ? '56px' : '4px',
-          maxWidth: portrait || stage.w < 540 ? 'calc(100vw - 32px)' : '380px',
-          filter: `drop-shadow(0 10px 22px rgba(0,0,0,0.48)) drop-shadow(0 0 18px ${activeTile.c1}88)`,
+          bottom: portrait || stage.w < 540 ? '8px' : '6px',
+          maxWidth: portrait || stage.w < 540 ? '164px' : '240px',
+          filter: `drop-shadow(0 8px 18px rgba(0,0,0,0.46)) drop-shadow(0 0 14px ${activeTile.c1}88)`,
         }}
       >
         <div className="relative inline-flex items-center justify-center">
@@ -503,10 +503,10 @@ export const HomeWheel3D: React.FC<HomeWheel3DProps> = ({
 
           <div
             data-testid="home-wheel-pill-surface"
-            className="relative h-[42px] sm:h-[50px] min-w-[184px] sm:min-w-[232px] px-7 sm:px-11 flex items-center justify-center gap-2.5 sm:gap-3 overflow-hidden transition-colors duration-300"
+            className="relative h-[28px] sm:h-[32px] min-w-[88px] sm:min-w-[104px] px-3.5 sm:px-5 flex items-center justify-center gap-1.5 sm:gap-2 overflow-hidden transition-colors duration-300"
             style={{
               clipPath:
-                'polygon(14px 0%, calc(100% - 14px) 0%, 100% 50%, calc(100% - 14px) 100%, 14px 100%, 0% 50%)',
+                'polygon(9px 0%, calc(100% - 9px) 0%, 100% 50%, calc(100% - 9px) 100%, 9px 100%, 0% 50%)',
               background:
                 'linear-gradient(160deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.02) 42%, rgba(255,255,255,0) 64%, rgba(255,255,255,0.15) 100%)',
               backdropFilter: 'none',
@@ -516,7 +516,7 @@ export const HomeWheel3D: React.FC<HomeWheel3DProps> = ({
             {/* Top Specular Optical Glass Polish Sheen (Same Mirror Polish as Menu Orb) */}
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-4 top-[1.5px] h-[44%]"
+              className="pointer-events-none absolute inset-x-2.5 top-[1px] h-[44%]"
               style={{
                 background:
                   'linear-gradient(180deg, rgba(255,255,255,0.46) 0%, rgba(255,255,255,0.10) 56%, rgba(255,255,255,0) 100%)',
@@ -525,7 +525,7 @@ export const HomeWheel3D: React.FC<HomeWheel3DProps> = ({
             {/* Bottom Crystal Rim Specular Bounce */}
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-5 bottom-[1px] h-[2px]"
+              className="pointer-events-none absolute inset-x-3 bottom-[1px] h-[1.5px]"
               style={{
                 background:
                   'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.92) 50%, rgba(255,255,255,0) 100%)',
@@ -537,39 +537,39 @@ export const HomeWheel3D: React.FC<HomeWheel3DProps> = ({
               className="pointer-events-none absolute inset-0"
               style={{
                 clipPath:
-                  'polygon(evenodd, 14px 0%, calc(100% - 14px) 0%, 100% 50%, calc(100% - 14px) 100%, 14px 100%, 0% 50%, 14px 0%, 14.9px 1.8px, calc(100% - 14.9px) 1.8px, calc(100% - 2.3px) 50%, calc(100% - 14.9px) calc(100% - 1.8px), 14.9px calc(100% - 1.8px), 2.3px 50%, 14.9px 1.8px)',
+                  'polygon(evenodd, 9px 0%, calc(100% - 9px) 0%, 100% 50%, calc(100% - 9px) 100%, 9px 100%, 0% 50%, 9px 0%, 9.8px 1.5px, calc(100% - 9.8px) 1.5px, calc(100% - 2px) 50%, calc(100% - 9.8px) calc(100% - 1.5px), 9.8px calc(100% - 1.5px), 2px 50%, 9.8px 1.5px)',
                 background: `linear-gradient(135deg, rgba(255,255,255,0.98) 0%, ${activeTile.c1}e6 28%, rgba(255,255,255,0.88) 52%, ${activeTile.c2}ee 78%, rgba(255,255,255,0.98) 100%)`,
               }}
             />
             <span
               aria-hidden="true"
-              className="relative z-10 w-[6px] h-[6px] sm:w-[7px] sm:h-[7px] rotate-45 shrink-0"
+              className="relative z-10 w-[4.5px] h-[4.5px] sm:w-[5px] sm:h-[5px] rotate-45 shrink-0"
               style={{
                 background: `linear-gradient(135deg, #ffffff, ${activeTile.c1})`,
-                boxShadow: `0 0 10px ${activeTile.c1}`,
+                boxShadow: `0 0 8px ${activeTile.c1}`,
               }}
             />
             <span
               className="relative z-10 font-black uppercase whitespace-nowrap truncate leading-none text-center"
               style={{
                 fontFamily: 'var(--font-display)',
-                fontSize: portrait ? 16 : 21,
-                letterSpacing: '0.11em',
+                fontSize: portrait ? 11.5 : 13.5,
+                letterSpacing: '0.09em',
                 backgroundImage: `linear-gradient(180deg, #ffffff 0%, ${activeTile.titleGrad[1]} 58%, ${activeTile.titleGrad[2]} 100%)`,
                 WebkitBackgroundClip: 'text',
                 backgroundClip: 'text',
                 color: 'transparent',
-                filter: `drop-shadow(0 2px 6px rgba(0,0,0,0.94)) drop-shadow(0 0 10px ${activeTile.c1}77)`,
+                filter: `drop-shadow(0 1.5px 5px rgba(0,0,0,0.94)) drop-shadow(0 0 8px ${activeTile.c1}77)`,
               }}
             >
               {activeTile.name}
             </span>
             <span
               aria-hidden="true"
-              className="relative z-10 w-[6px] h-[6px] sm:w-[7px] sm:h-[7px] rotate-45 shrink-0"
+              className="relative z-10 w-[4.5px] h-[4.5px] sm:w-[5px] sm:h-[5px] rotate-45 shrink-0"
               style={{
                 background: `linear-gradient(135deg, #ffffff, ${activeTile.c2})`,
-                boxShadow: `0 0 10px ${activeTile.c2}`,
+                boxShadow: `0 0 8px ${activeTile.c2}`,
               }}
             />
           </div>
