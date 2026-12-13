@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Disc3 } from 'lucide-react';
 import type { AcousticPresetSpec } from '../lib/audioFxEngine';
 
@@ -187,6 +187,10 @@ interface CosmicMusicStageProps {
   theme: CosmicTheme;
   wingStyleIndex: number;
   compact?: boolean;
+  spinDisc?: boolean;
+  fallbackLabel?: string;
+  accentFrom?: string;
+  accentTo?: string;
   onImageError?: () => void;
 }
 
@@ -199,11 +203,20 @@ export function CosmicMusicStage({
   theme,
   wingStyleIndex,
   compact = false,
+  spinDisc = false,
+  fallbackLabel,
+  accentFrom,
+  accentTo,
   onImageError,
 }: CosmicMusicStageProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const propsRef = useRef({ isPlaying, preset, theme });
   propsRef.current = { isPlaying, preset, theme };
+  const [imgBroken, setImgBroken] = useState(false);
+
+  useEffect(() => {
+    setImgBroken(false);
+  }, [artworkUrl, title]);
 
   // GPU-Friendly 60fps Cosmic Universe Starfield + Emerging Shooting Stars + Up/Down Music-Reactive Spectrum
   useEffect(() => {
@@ -406,8 +419,9 @@ export function CosmicMusicStage({
           />
         </div>
 
-        {/* CONSTANT STATIONARY CENTRAL CIRCULAR MUSIC JEWEL (NEVER ROTATES!) */}
+        {/* CENTRAL CIRCULAR JEWEL / CONTINUOUSLY SPINNING RADIO CHANNEL DISC */}
         <div
+          data-testid="cosmic-center-disc"
           className={`relative z-20 ${centerSize} rounded-full p-2.5 flex items-center justify-center transition-all duration-1000`}
           style={{
             background:
@@ -416,8 +430,31 @@ export function CosmicMusicStage({
             boxShadow: theme.ringGlow,
           }}
         >
-          <div className="relative w-full h-full rounded-full overflow-hidden border-2 border-white/95 bg-slate-950/60 flex items-center justify-center">
-            {artworkUrl ? (
+          <div
+            data-spinning={spinDisc ? 'true' : 'false'}
+            className={`relative w-full h-full rounded-full overflow-hidden border-2 border-white/95 flex items-center justify-center ${
+              spinDisc ? 'animate-[spin_10s_linear_infinite]' : ''
+            }`}
+            style={{
+              background:
+                accentFrom && accentTo
+                  ? `radial-gradient(circle at 32% 24%, ${accentFrom} 0%, ${accentTo} 68%, #0f172a 100%)`
+                  : 'rgba(2,6,23,0.72)',
+            }}
+          >
+            {/* Subtle vinyl disc concentric grooves when spinning */}
+            {spinDisc && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 rounded-full"
+                style={{
+                  background:
+                    'repeating-radial-gradient(circle at center, rgba(255,255,255,0.06) 0px, rgba(255,255,255,0.06) 1.5px, transparent 1.5px, transparent 6px)',
+                }}
+              />
+            )}
+
+            {artworkUrl && !imgBroken ? (
               <img
                 src={artworkUrl}
                 alt={title || 'Now Playing'}
@@ -425,16 +462,40 @@ export function CosmicMusicStage({
                 onError={(e) => {
                   if (fallbackArtworkUrl && e.currentTarget.src !== fallbackArtworkUrl) {
                     e.currentTarget.src = fallbackArtworkUrl;
+                  } else {
+                    setImgBroken(true);
                   }
                   onImageError?.();
                 }}
-                className="w-full h-full object-cover"
+                className={`relative z-10 w-full h-full ${
+                  spinDisc ? 'object-cover p-2.5 rounded-full bg-white/95' : 'object-cover'
+                }`}
               />
+            ) : spinDisc && (fallbackLabel || title) ? (
+              <div className="relative z-10 flex flex-col items-center justify-center text-center px-3 select-none">
+                <Disc3 className="w-7 h-7 text-white/90 mb-1 drop-shadow-[0_0_10px_rgba(255,255,255,0.7)]" />
+                <span className="text-[11px] sm:text-xs font-black tracking-wide text-white uppercase leading-tight line-clamp-2 drop-shadow">
+                  {(title || fallbackLabel || 'LIVE').slice(0, 18)}
+                </span>
+                {fallbackLabel && (
+                  <span className="text-[9.5px] font-mono font-extrabold text-amber-200 tracking-wider mt-0.5">
+                    {fallbackLabel}
+                  </span>
+                )}
+              </div>
             ) : (
               <Disc3 className="w-12 h-12 text-amber-200 drop-shadow-[0_0_12px_rgba(251,191,36,0.9)]" />
             )}
-            <div className="absolute inset-0 crystal-sheen pointer-events-none" />
+
+            {/* Vinyl center spindle hole when spinning */}
+            {spinDisc && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute z-20 w-4 h-4 rounded-full bg-slate-950/90 border-2 border-white/90 shadow-inner"
+              />
+            )}
           </div>
+          <div className="absolute inset-2.5 rounded-full crystal-sheen pointer-events-none" />
         </div>
 
         {/* RIGHT AUTO-MORPHING WING / HEADPHONE SCULPTURE (Morphs shape & cosmic color every 4s!) */}

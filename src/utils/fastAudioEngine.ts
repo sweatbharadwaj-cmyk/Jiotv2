@@ -1,5 +1,10 @@
 import Hls from 'hls.js';
-import { isHlsStreamUrl, resolvePlayableAudioUrl } from './radioCatalogLogic';
+import {
+  isHlsStreamUrl,
+  isYouTubeRadioStream,
+  resolvePlayableAudioUrl,
+} from './radioCatalogLogic';
+import { HiddenYouTubeRadioBridge } from './ytRadioBridge';
 
 export interface FastAudioTrack {
   id: string;
@@ -23,7 +28,7 @@ export interface FastAudioCallbacks {
  * Key engineering guarantees:
  * 1. Pure Audio-Only playback: uses a strictly hidden `<video playsInline className="hidden" />`
  *    so MSE/HLS.js decodes live TV News / Music TV / Sports / All India Radio `.m3u8` streams
- *    with ZERO video displayed on screen.
+ *    with ZERO video displayed on screen, plus a hidden 1x1 YouTube Live Audio bridge for `yt-radio://`.
  * 2. Constant Volume & Zero Auto Up/Down Pumping:
  *    - Locks `playbackRate = 1` and `maxLiveSyncPlaybackRate = 1` (disables HLS.js speed-warping).
  *    - Disables `lowLatencyMode` and locks `startLevel: 0` + `autoLevelCapping: 0` so ABR never
@@ -35,6 +40,7 @@ export interface FastAudioCallbacks {
  */
 export class FastAudioEngine {
   private mediaEl: HTMLMediaElement | null = null;
+  private ytBridge: HiddenYouTubeRadioBridge | null = null;
   private hls: Hls | null = null;
   private seq = 0;
   private failTimer: number | null = null;
@@ -57,6 +63,7 @@ export class FastAudioEngine {
       this.mediaEl.volume = clamped;
       this.mediaEl.muted = clamped === 0;
     }
+    this.ytBridge?.setVolume(Math.round(clamped * 100));
   }
 
   getVolume(): number {
@@ -87,6 +94,7 @@ export class FastAudioEngine {
     this.seq++;
     this.clearTimer();
     this.teardownHls();
+    this.ytBridge?.pause();
     if (this.mediaEl) {
       try {
         this.mediaEl.pause();
@@ -98,17 +106,48 @@ export class FastAudioEngine {
 
   destroy() {
     this.pause();
+    this.ytBridge?.destroy();
+    this.ytBridge = null;
     this.mediaEl = null;
   }
 
   play(track: FastAudioTrack, cb?: FastAudioCallbacks) {
-    const el = this.mediaEl;
-    if (!el) return;
-
     const mySeq = ++this.seq;
     this.currentTrack = track;
     this.clearTimer();
     this.teardownHls();
+
+    if (isYouTubeRadioStream(track.stream)) {
+      if (this.mediaEl) {
+        try {
+          this.mediaEl.pause();
+        } catch {
+          // ignore
+        }
+      }
+      if (!this.ytBridge) {
+        this.ytBridge = new HiddenYouTubeRadioBridge();
+      }
+      this.ytBridge.setVolume(Math.round(this.volume * 100));
+      cb?.onBuffering?.(track);
+      void this.ytBridge.playStream(track.stream, {
+        onBuffering: () => {
+          if (mySeq === this.seq) cb?.onBuffering?.(track);
+        },
+        onPlaying: () => {
+          if (mySeq === this.seq) cb?.onPlaying?.(track, false);
+        },
+        onError: () => {
+          if (mySeq === this.seq) cb?.onError?.(track);
+        },
+      });
+      return;
+    }
+
+    this.ytBridge?.stop();
+
+    const el = this.mediaEl;
+    if (!el) return;
 
     cb?.onBuffering?.(track);
 

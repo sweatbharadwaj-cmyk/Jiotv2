@@ -58,32 +58,38 @@ export function initGoogleAuth(
   });
 }
 
-export async function signInWithGoogleYouTube(): Promise<{
+export function signInWithGoogleYouTube(): Promise<{
   profile: GoogleAccountProfile;
   accessToken: string;
 }> {
-  try {
-    isSigningIn = true;
-    const result = await signInWithPopup(auth, provider);
-    const credential = GoogleAuthProvider.credentialFromResult(result);
-    if (!credential?.accessToken) {
-      throw new Error('Could not obtain Google access token');
-    }
-    cachedAccessToken = credential.accessToken;
-    const profile: GoogleAccountProfile = {
-      uid: result.user.uid,
-      displayName: result.user.displayName || 'Google User',
-      email: result.user.email || '',
-      photoURL: result.user.photoURL || null,
-    };
-    return { profile, accessToken: cachedAccessToken };
-  } finally {
-    isSigningIn = false;
-  }
+  isSigningIn = true;
+  const popupPromise = signInWithPopup(auth, provider);
+  return popupPromise
+    .then((result) => {
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      if (!credential?.accessToken) {
+        throw new Error('Could not obtain Google access token');
+      }
+      cachedAccessToken = credential.accessToken;
+      const profile: GoogleAccountProfile = {
+        uid: result.user.uid,
+        displayName: result.user.displayName || 'Google User',
+        email: result.user.email || '',
+        photoURL: result.user.photoURL || null,
+      };
+      return { profile, accessToken: cachedAccessToken };
+    })
+    .finally(() => {
+      isSigningIn = false;
+    });
 }
 
 export function getCachedAccessToken(): string | null {
   return cachedAccessToken;
+}
+
+export function setCachedAccessToken(token: string | null): void {
+  cachedAccessToken = token;
 }
 
 export async function signOutGoogleYouTube(): Promise<void> {

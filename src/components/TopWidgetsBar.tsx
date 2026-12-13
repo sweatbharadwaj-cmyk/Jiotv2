@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { INDIAN_FESTIVALS, SPORTS_AND_NEWS } from '../data/stvCatalog';
+import { CrystalStarGlints } from './CrystalStarGlints';
 
 export interface WidgetPrefs {
   showTopBar?: boolean;
@@ -431,7 +432,7 @@ const CelestialTourbillonClock: React.FC<{ size: number }> = ({ size }) => {
 
       const cx = size * 0.485;
       const cy = size * 0.5;
-      const r = size * 0.46;
+      const r = size * 0.478;
 
       // 3-o'clock 24K fluted gold watch crown
       const crownW = Math.max(3, size * 0.062);
@@ -1525,9 +1526,9 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
     INDIAN_FESTIVALS[(festOffset + k) % INDIAN_FESTIVALS.length]
   );
 
-  // Frameless circular watch sized naturally to activeBarH with gentle breathing room (no tight squeeze!)
-  const watchSize = Math.round(clampNum(activeBarH - 6, 70, 126));
-  const watchSlotW = watchSize + 6;
+  // Larger prominent watch filling its matching rounded crystal pill cleanly without clipping
+  const watchSize = Math.round(clampNum(activeBarH - 2, 78, 134));
+  const watchSlotW = Math.round(activeBarH * (portrait ? 1.12 : 1.18));
 
   let statsPillW = 320;
 
@@ -1569,14 +1570,14 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
 
   const weatherSkyBackdrop =
     displayWeatherKind === 'storm'
-      ? 'linear-gradient(150deg, rgba(30, 27, 75, 0.72) 0%, rgba(15, 23, 42, 0.62) 56%, rgba(88, 28, 135, 0.45) 100%)'
+      ? 'linear-gradient(155deg, rgba(255, 255, 255, 0.22) 0%, rgba(30, 27, 75, 0.34) 54%, rgba(88, 28, 135, 0.24) 100%)'
       : displayWeatherKind === 'rain'
-      ? 'linear-gradient(150deg, rgba(14, 116, 144, 0.62) 0%, rgba(15, 23, 42, 0.58) 100%)'
+      ? 'linear-gradient(155deg, rgba(255, 255, 255, 0.22) 0%, rgba(14, 116, 144, 0.30) 56%, rgba(15, 23, 42, 0.24) 100%)'
       : displayPhase === 'night'
-      ? 'linear-gradient(150deg, rgba(15, 23, 62, 0.76) 0%, rgba(10, 14, 38, 0.68) 60%, rgba(30, 58, 138, 0.48) 100%)'
+      ? 'linear-gradient(155deg, rgba(255, 255, 255, 0.22) 0%, rgba(15, 23, 62, 0.32) 56%, rgba(30, 58, 138, 0.24) 100%)'
       : displayPhase === 'dusk'
-      ? 'linear-gradient(150deg, rgba(190, 24, 93, 0.46) 0%, rgba(234, 88, 12, 0.44) 55%, rgba(88, 28, 135, 0.52) 100%)'
-      : 'linear-gradient(150deg, rgba(2, 132, 199, 0.55) 0%, rgba(14, 165, 233, 0.36) 58%, rgba(250, 204, 21, 0.24) 100%)';
+      ? 'linear-gradient(155deg, rgba(255, 255, 255, 0.24) 0%, rgba(190, 24, 93, 0.22) 54%, rgba(88, 28, 135, 0.26) 100%)'
+      : 'linear-gradient(155deg, rgba(255, 255, 255, 0.26) 0%, rgba(14, 165, 233, 0.24) 56%, rgba(250, 204, 21, 0.16) 100%)';
 
   // ========================== 1. 3D ILLUMINATED FESTIVALS CRYSTAL WIDGET ==========================
   const festCard = prefs.showFest && (
@@ -1588,13 +1589,14 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
         borderRadius: pillRadius,
         flex: portrait ? '1.04 1 0%' : '1.00 1 0%',
         backgroundImage:
-          'radial-gradient(circle at 86% 14%, rgba(253, 224, 71, 0.42) 0%, rgba(249, 115, 22, 0.16) 36%, transparent 66%), linear-gradient(158deg, rgba(245, 158, 11, 0.32) 0%, rgba(120, 53, 15, 0.28) 52%, rgba(154, 52, 18, 0.36) 100%)',
-        borderColor: 'rgba(254, 240, 138, 0.82)',
+          'radial-gradient(circle at 86% 14%, rgba(253, 224, 71, 0.34) 0%, rgba(249, 115, 22, 0.12) 38%, transparent 68%), linear-gradient(158deg, rgba(255, 255, 255, 0.22) 0%, rgba(245, 158, 11, 0.14) 52%, rgba(255, 255, 255, 0.12) 100%)',
+        borderColor: 'rgba(255, 251, 235, 0.90)',
         boxShadow:
-          '0 14px 30px -10px rgba(0,0,0,0.52), 0 0 22px -6px rgba(251, 191, 36, 0.55), inset 0 2px 3px rgba(255,251,235,0.92), inset 0 -3px 7px rgba(120,53,15,0.45)',
+          '0 14px 30px -10px rgba(0,0,0,0.44), 0 0 22px -6px rgba(251, 191, 36, 0.48), inset 0 2.5px 4px rgba(255,255,255,0.96), inset 0 -3px 7px rgba(255,255,255,0.22)',
       }}
-      className="crystal-glass relative min-w-0 px-2 pt-2 pb-1.5 flex flex-col justify-between text-left transition-transform active:scale-[0.98] cursor-pointer"
+      className="crystal-glass !overflow-visible relative min-w-0 px-2 pt-2 pb-1.5 flex flex-col justify-between text-left transition-transform active:scale-[0.98] cursor-pointer"
     >
+      <CrystalStarGlints variant="pill" accent="#fde047" accent2="#fb923c" />
       {/* Animated Festive Fairy-Light Garland Across Top Rim */}
       <div
         aria-hidden="true"
@@ -1691,13 +1693,14 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
         borderRadius: pillRadius,
         flex: portrait ? '0.96 1 0%' : '1.12 1 0%',
         backgroundImage:
-          'radial-gradient(ellipse 60% 55% at 15% 0%, rgba(16, 185, 129, 0.36) 0%, transparent 70%), radial-gradient(ellipse 55% 55% at 92% 0%, rgba(56, 189, 248, 0.34) 0%, transparent 70%), linear-gradient(158deg, rgba(15, 23, 42, 0.54) 0%, rgba(12, 74, 110, 0.40) 54%, rgba(6, 78, 59, 0.44) 100%)',
-        borderColor: 'rgba(167, 243, 208, 0.78)',
+          'radial-gradient(ellipse 60% 55% at 15% 0%, rgba(16, 185, 129, 0.26) 0%, transparent 70%), radial-gradient(ellipse 55% 55% at 92% 0%, rgba(56, 189, 248, 0.26) 0%, transparent 70%), linear-gradient(158deg, rgba(255, 255, 255, 0.20) 0%, rgba(12, 74, 110, 0.22) 54%, rgba(255, 255, 255, 0.12) 100%)',
+        borderColor: 'rgba(209, 250, 229, 0.88)',
         boxShadow:
-          '0 14px 30px -10px rgba(0,0,0,0.54), 0 0 22px -6px rgba(16, 185, 129, 0.45), inset 0 2px 3px rgba(255,255,255,0.88), inset 0 -3px 7px rgba(6,78,59,0.45)',
+          '0 14px 30px -10px rgba(0,0,0,0.46), 0 0 22px -6px rgba(16, 185, 129, 0.42), inset 0 2.5px 4px rgba(255,255,255,0.94), inset 0 -3px 7px rgba(255,255,255,0.22)',
       }}
-      className="crystal-glass relative min-w-0 px-2 py-1.5 flex flex-col justify-between text-left transition-transform active:scale-[0.98] cursor-pointer"
+      className="crystal-glass !overflow-visible relative min-w-0 px-2 py-1.5 flex flex-col justify-between text-left transition-transform active:scale-[0.98] cursor-pointer"
     >
+      <CrystalStarGlints variant="pill" accent="#34d399" accent2="#38bdf8" />
       {/* Clean Broadcast Sports & News Header (No LIVE pill clutter) */}
       <div className="relative z-10 flex items-center justify-between gap-1 shrink-0 min-w-0">
         <div className="flex items-center gap-1.5 min-w-0">
@@ -1776,7 +1779,7 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
     </button>
   );
 
-  // ========================== 3. FRAMELESS PURE-CIRCULAR CRYSTAL HOROLOGY WATCH (ZERO 4-CORNER BOX!) ==========================
+  // ========================== 3. CRYSTAL HOROLOGY WATCH PILL (MATCHING ROUNDED 3D GLASS PILL + BORDERLESS DATE INSIDE DIAL) ==========================
   const watchCard = prefs.showClockWeather && (
     <button
       type="button"
@@ -1786,16 +1789,18 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
       style={{
         width: watchSlotW,
         height: activeBarH,
+        borderRadius: pillRadius,
         flex: '0 0 auto',
+        backgroundImage:
+          'radial-gradient(circle at 50% 20%, rgba(255, 255, 255, 0.38) 0%, rgba(254, 240, 138, 0.14) 50%, rgba(255, 255, 255, 0.14) 100%)',
+        borderColor: 'rgba(255, 255, 255, 0.90)',
+        boxShadow:
+          '0 14px 30px -10px rgba(0,0,0,0.44), 0 0 22px -6px rgba(251, 191, 36, 0.38), inset 0 2.5px 4px rgba(255,255,255,0.96), inset 0 -3px 7px rgba(255,255,255,0.26)',
       }}
-      className="relative rounded-full bg-transparent border-0 p-0 flex items-center justify-center transition-transform active:scale-95 cursor-pointer shrink-0 focus-visible:outline-none"
+      className="crystal-glass !overflow-visible relative min-w-0 p-[2px] flex items-center justify-center transition-transform active:scale-[0.98] cursor-pointer shrink-0"
     >
-      <div
-        className="rounded-full flex items-center justify-center shrink-0"
-        style={{
-          filter: 'drop-shadow(0 8px 18px rgba(0,0,0,0.48)) drop-shadow(0 0 12px rgba(251,191,36,0.34))',
-        }}
-      >
+      <CrystalStarGlints variant="pill" accent="#fde047" accent2="#38bdf8" />
+      <div className="relative z-10 flex items-center justify-center shrink-0">
         <CelestialTourbillonClock size={watchSize} />
       </div>
     </button>
@@ -1819,17 +1824,24 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
         backgroundImage: weatherSkyBackdrop,
         borderColor:
           displayPhase === 'night'
-            ? 'rgba(186, 230, 253, 0.80)'
-            : 'rgba(254, 243, 199, 0.84)',
+            ? 'rgba(224, 242, 254, 0.90)'
+            : 'rgba(255, 251, 235, 0.90)',
         boxShadow:
           displayPhase === 'night'
-            ? '0 14px 30px -10px rgba(0,0,0,0.58), 0 0 22px -6px rgba(56, 189, 248, 0.45), inset 0 2px 3px rgba(224,242,254,0.88)'
-            : '0 14px 30px -10px rgba(0,0,0,0.50), 0 0 22px -6px rgba(251, 191, 36, 0.45), inset 0 2px 3px rgba(255,255,255,0.92)',
+            ? '0 14px 30px -10px rgba(0,0,0,0.48), 0 0 22px -6px rgba(56, 189, 248, 0.45), inset 0 2.5px 4px rgba(255,255,255,0.94), inset 0 -3px 7px rgba(255,255,255,0.22)'
+            : '0 14px 30px -10px rgba(0,0,0,0.44), 0 0 22px -6px rgba(251, 191, 36, 0.45), inset 0 2.5px 4px rgba(255,255,255,0.96), inset 0 -3px 7px rgba(255,255,255,0.24)',
       }}
-      className="crystal-glass relative min-w-0 px-2 py-1.5 flex flex-col justify-between text-left transition-all active:scale-[0.98] cursor-pointer overflow-hidden"
+      className="crystal-glass !overflow-visible relative min-w-0 px-2 py-1.5 flex flex-col justify-between text-left transition-all active:scale-[0.98] cursor-pointer"
     >
+      <CrystalStarGlints variant="pill" accent="#7dd3fc" accent2="#fde047" />
       {/* Full-Card Live Rotating Moon/Sun, Real 4-Point Sparkling Stars & Continuously Drifting Clouds */}
-      <RealAtmosphericSkyCanvas phase={displayPhase} kind={displayWeatherKind} />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+        style={{ borderRadius: Math.max(0, pillRadius - 1) }}
+      >
+        <RealAtmosphericSkyCanvas phase={displayPhase} kind={displayWeatherKind} />
+      </div>
 
       {/* Crisp ALL-CAPS Real Location + Live Temperature Overlay (ZERO redundant NIGHT pill!) */}
       <div className="relative z-10 min-w-0 max-w-[66%]">
@@ -1889,13 +1901,14 @@ export const TopWidgetsBar: React.FC<TopWidgetsBarProps> = ({
         paddingLeft: statsPadX,
         paddingRight: statsPadX,
         backgroundImage:
-          'linear-gradient(158deg, rgba(15, 23, 42, 0.56) 0%, rgba(15, 23, 42, 0.36) 52%, rgba(30, 41, 59, 0.52) 100%)',
-        borderColor: 'rgba(226, 232, 240, 0.78)',
+          'linear-gradient(158deg, rgba(255, 255, 255, 0.22) 0%, rgba(15, 23, 42, 0.22) 52%, rgba(255, 255, 255, 0.14) 100%)',
+        borderColor: 'rgba(241, 245, 249, 0.90)',
         boxShadow:
-          '0 14px 30px -10px rgba(0,0,0,0.56), inset 0 2px 3px rgba(255,255,255,0.88), inset 0 -3px 7px rgba(2,6,23,0.55)',
+          '0 14px 30px -10px rgba(0,0,0,0.46), inset 0 2.5px 4px rgba(255,255,255,0.96), inset 0 -3px 7px rgba(255,255,255,0.24)',
       }}
-      className="crystal-glass min-w-0 py-0.5 flex items-stretch justify-around"
+      className="crystal-glass !overflow-visible relative min-w-0 py-0.5 flex items-stretch justify-around"
     >
+      <CrystalStarGlints variant="pill" accent="#38bdf8" accent2="#c084fc" />
       <button
         type="button"
         onClick={handleCleanRam}

@@ -685,6 +685,43 @@ const YOUTUBE_CATEGORY_POOLS: Record<string, { queries: string[]; liveOnly?: boo
       '4k cinematic short film sci fi visual effects',
     ],
   },
+  Music: {
+    queries: [
+      'latest bollywood songs 2025 official music video 4k',
+      'arijit singh new songs official video hd',
+      'punjabi hit songs 2025 official music video 4k',
+      'trending indian music videos this week 4k',
+      'coke studio india unplugged acoustic live songs',
+      'top global pop hits official music video 4k',
+    ],
+  },
+  News: {
+    queries: [
+      'india latest breaking news today hindi',
+      'world news top headlines today english',
+      'india business economy tech news analysis today',
+      'aaj tak abp ndtv wion top news bulletin today',
+      'india current affairs news update today hd',
+    ],
+  },
+  Entertainment: {
+    queries: [
+      'india trending entertainment vlogs shows latest 4k',
+      'bollywood celebrity interview talk show india latest',
+      'popular indian creator vlog challenge latest hd',
+      'kapil sharma indian tv show best clips latest',
+      'viral entertaining videos india this week hd',
+    ],
+  },
+  Comedy: {
+    queries: [
+      'hindi stand up comedy latest full show india',
+      'zakir khan anubhav bassi abhishek upmanyu comedy',
+      'funny indian comedy sketches web series clips',
+      'best stand up comedy clips india 2025',
+      'kapil sharma comedy funny moments latest',
+    ],
+  },
   Live: {
     queries: [
       'live tv news music sports india 24/7',

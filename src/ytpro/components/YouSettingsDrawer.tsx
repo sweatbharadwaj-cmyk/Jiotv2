@@ -65,6 +65,7 @@ interface YouSettingsDrawerProps {
   onSelectYouTubeChannel?: (channelTitle: string) => void;
   authLoading: boolean;
   authError: string | null;
+  suggestNewTabSignIn?: boolean;
   cloudSyncing: boolean;
   onSignInGoogle: () => void;
   onSignOutGoogle: () => void;
@@ -123,6 +124,7 @@ export function YouSettingsDrawer({
   onSelectYouTubeChannel,
   authLoading,
   authError,
+  suggestNewTabSignIn = false,
   cloudSyncing,
   onSignInGoogle,
   onSignOutGoogle,
@@ -358,8 +360,30 @@ export function YouSettingsDrawer({
                 )}
 
                 {authError && (
-                  <div className="rounded-xl bg-rose-500/15 border border-rose-300/60 px-3 py-2 text-xs font-semibold text-rose-900">
-                    {authError}
+                  <div className="rounded-xl bg-rose-500/15 border border-rose-300/60 px-3 py-2.5 text-xs font-semibold text-rose-900 space-y-2">
+                    <p>{authError}</p>
+                    {suggestNewTabSignIn && (
+                      <a
+                        href={
+                          typeof window !== 'undefined'
+                            ? (() => {
+                                try {
+                                  const u = new URL(window.location.href);
+                                  u.searchParams.set('mode', 'yttv');
+                                  return u.toString();
+                                } catch {
+                                  return window.location.href;
+                                }
+                              })()
+                            : '/?mode=yttv'
+                        }
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 min-h-[34px] px-3.5 rounded-full polish-3d-pill-active text-[#0F172A] text-[11px] font-extrabold no-underline"
+                      >
+                        <span>Open in New Tab to Sign In</span>
+                      </a>
+                    )}
                   </div>
                 )}
 

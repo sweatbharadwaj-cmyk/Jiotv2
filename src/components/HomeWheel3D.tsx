@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { HomeTile } from '../data/stvCatalog';
 import { BrandMark } from './BrandMarks';
 import { computeWheelMetrics, computeWheelSlot } from '../utils/wheelGeometry';
+import { CrystalStarGlints } from './CrystalStarGlints';
 
 interface HomeWheel3DProps {
   tiles: HomeTile[];
@@ -204,7 +205,7 @@ export const HomeWheel3D: React.FC<HomeWheel3DProps> = ({
   // ============================================================================
   // ENLARGED HERO + DRAMATIC 3D GEOMETRIC SLANT (SHARED ACROSS ALL 360° WHEELS)
   // ============================================================================
-  const metrics = computeWheelMetrics(stage.w, stage.h, portrait, 38);
+  const metrics = computeWheelMetrics(stage.w, stage.h, portrait, 72);
   const { orbSize, itemW, itemH, iconSize, wheelOffsetY, perCardPx, localPerspectivePx } = metrics;
 
   const handlePointerDown = (e: React.PointerEvent) => {
@@ -346,13 +347,7 @@ export const HomeWheel3D: React.FC<HomeWheel3DProps> = ({
           const slot = computeWheelSlot(i, renderPos, renderVel, n, metrics, stage.w, portrait);
           const a = slot.absOffset;
           const isCenter = slot.isCenter;
-          const showLabel = portrait ? isCenter : true;
-          const labelOpacity = isCenter
-            ? 1
-            : clamp(1 - Math.max(0, a - 1) * 0.16, 0.68, 0.94);
-
           const [r0, r1, r2, r3] = tile.rimColors;
-          const [t0, t1, t2] = tile.titleGrad;
 
           return (
             <button
@@ -431,48 +426,16 @@ export const HomeWheel3D: React.FC<HomeWheel3DProps> = ({
                   }}
                 />
 
-                {/* High-Shine 4-Point Diamond Glint Pins on Center Crystal Rim */}
-                {isCenter && (
-                  <>
-                    <svg
-                      aria-hidden="true"
-                      viewBox="0 0 28 28"
-                      className="diamond-glint-pin pointer-events-none absolute z-20"
-                      style={{
-                        width: Math.round(clamp(orbSize * 0.085, 20, 34)),
-                        height: Math.round(clamp(orbSize * 0.085, 20, 34)),
-                        top: '7%',
-                        left: '11%',
-                        filter: `drop-shadow(0 0 8px #ffffff) drop-shadow(0 0 12px ${tile.c1})`,
-                      }}
-                    >
-                      <path
-                        d="M14 0 Q15.6 12.4 28 14 Q15.6 15.6 14 28 Q12.4 15.6 0 14 Q12.4 12.4 14 0 Z"
-                        fill="#FFFFFF"
-                      />
-                    </svg>
-                    <svg
-                      aria-hidden="true"
-                      viewBox="0 0 24 24"
-                      className="diamond-glint-pin pointer-events-none absolute z-20"
-                      style={{
-                        width: Math.round(clamp(orbSize * 0.062, 14, 24)),
-                        height: Math.round(clamp(orbSize * 0.062, 14, 24)),
-                        bottom: '10%',
-                        right: '10%',
-                        animationDelay: '1.2s',
-                        filter: `drop-shadow(0 0 6px #ffffff) drop-shadow(0 0 10px ${tile.c2})`,
-                      }}
-                    >
-                      <path
-                        d="M12 0 Q13.4 10.6 24 12 Q13.4 13.4 12 24 Q10.6 13.4 0 12 Q10.6 10.6 12 0 Z"
-                        fill={r3}
-                      />
-                    </svg>
-                  </>
-                )}
+                {/* High-Shine Top & Bottom 4-Point Diamond Star Glints on EVERY Wheel Orb */}
+                <CrystalStarGlints
+                  variant="orb"
+                  accent={tile.c1}
+                  accent2={tile.c2}
+                  orbSize={orbSize}
+                  isCenter={isCenter}
+                />
 
-                {/* Ultra-Fine Specular Glass Rim Glints (Zero Interior Haze!) */}
+                {/* 3D Sculpted Optical Crystal Glass Reflections (Curved Top Dome + Bottom Refractive Caustic) */}
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-0 rounded-full overflow-hidden"
@@ -481,11 +444,22 @@ export const HomeWheel3D: React.FC<HomeWheel3DProps> = ({
                     className="absolute rounded-full"
                     style={{
                       top: '1.2%',
-                      left: '24%',
-                      width: '52%',
-                      height: '8.2%',
+                      left: '18%',
+                      width: '64%',
+                      height: '14%',
                       background:
-                        'radial-gradient(ellipse 50% 50% at 50% 10%, rgba(255,255,255,0.92) 0%, rgba(255,255,255,0) 100%)',
+                        'radial-gradient(ellipse 52% 62% at 50% 10%, rgba(255,255,255,0.92) 0%, rgba(255,255,255,0.22) 56%, rgba(255,255,255,0) 100%)',
+                    }}
+                  />
+                  <div
+                    className="absolute rounded-full"
+                    style={{
+                      bottom: '1.2%',
+                      left: '20%',
+                      width: '60%',
+                      height: '13%',
+                      background:
+                        'radial-gradient(ellipse 52% 58% at 50% 92%, rgba(255,255,255,0.42) 0%, rgba(255,255,255,0.08) 58%, rgba(255,255,255,0) 100%)',
                     }}
                   />
                   {isCenter && (
@@ -493,13 +467,13 @@ export const HomeWheel3D: React.FC<HomeWheel3DProps> = ({
                       className="luxury-center-sheen absolute -inset-y-6 w-[28%]"
                       style={{
                         background:
-                          'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.20) 50%, rgba(255,255,255,0) 100%)',
+                          'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.24) 50%, rgba(255,255,255,0) 100%)',
                       }}
                     />
                   )}
                 </div>
 
-                {/* Enlarged Luxury 3D Circular Emblem Floating Inside Pure Crystal */}
+                {/* Dead-Center Luxury 3D Circular Emblem Floating Inside Pure 3D Optical Glass */}
                 <div
                   className={`relative z-10 flex items-center justify-center ${
                     isCenter ? 'transition-transform duration-300 ease-out hover:scale-[1.03]' : ''
@@ -508,73 +482,37 @@ export const HomeWheel3D: React.FC<HomeWheel3DProps> = ({
                   <BrandMark brand={tile.brand} size={iconSize} round />
                 </div>
               </div>
-
-              {/* Refined Zero-Pill Per-Tile Luminous Editorial Typography Below Each 3D Crystal Orb */}
-              {showLabel && (
-                <div
-                  style={{ opacity: labelOpacity }}
-                  className="relative z-10 w-full flex flex-col items-center text-center pt-1.5 sm:pt-2.5 px-1"
-                >
-                  <div
-                    className={`w-full truncate leading-tight ${
-                      isCenter ? 'font-extrabold' : 'font-bold text-white/95'
-                    }`}
-                    style={{
-                      fontFamily: 'var(--font-display)',
-                      fontSize: isCenter
-                        ? Math.max(compact ? 16 : 19, Math.min(29, Math.round(orbSize * 0.068)))
-                        : Math.max(12.5, Math.min(20, Math.round(orbSize * 0.050))),
-                      letterSpacing: isCenter ? '0.11em' : '0.05em',
-                      textTransform: 'uppercase',
-                      ...(isCenter
-                        ? {
-                            backgroundImage: `linear-gradient(180deg, ${t0} 0%, ${t1} 58%, ${t2} 100%)`,
-                            WebkitBackgroundClip: 'text',
-                            backgroundClip: 'text',
-                            color: 'transparent',
-                            filter: `drop-shadow(0 3px 10px rgba(0,0,0,0.82)) drop-shadow(0 0 14px ${tile.c1}55)`,
-                          }
-                        : {
-                            textShadow: '0 2px 10px rgba(0,0,0,0.88)',
-                          }),
-                    }}
-                  >
-                    {tile.name}
-                  </div>
-                </div>
-              )}
             </button>
           );
         })}
       </div>
 
-      {/* Strictly Fixed-Size Stationary 8D Crystal Subtitle Ribbon (NEVER grows or shrinks — only text updates!) */}
+      {/* Compact Name-Fitted 8D Crystal Pill (Displays ONLY the active wheel orb's name — zero subtitles/taglines!) */}
       <div
         data-testid="home-wheel-fixed-pill"
-        className={`pointer-events-none absolute z-30 flex items-center justify-center ${
-          portrait ? 'left-[54px] right-[132px]' : 'left-1/2 -translate-x-1/2 w-[380px] max-w-[calc(100vw-270px)]'
-        }`}
+        className="pointer-events-none absolute left-1/2 -translate-x-1/2 z-30 inline-flex items-center justify-center"
         style={{
-          bottom: '2px',
+          bottom: portrait ? '8px' : '10px',
+          maxWidth: portrait ? 'calc(100vw - 208px)' : '260px',
           filter: `drop-shadow(0 6px 14px rgba(0,0,0,0.58)) drop-shadow(0 0 12px ${activeTile.c1}66)`,
         }}
       >
         <div
-          className="w-full p-[1.2px] transition-colors duration-300"
+          className="p-[1.3px] transition-colors duration-300"
           style={{
             clipPath:
               'polygon(11px 0%, calc(100% - 11px) 0%, 100% 50%, calc(100% - 11px) 100%, 11px 100%, 0% 50%)',
-            background: `linear-gradient(125deg, rgba(255,255,255,0.92) 0%, ${activeTile.c1}cc 32%, rgba(255,255,255,0.45) 55%, ${activeTile.c2}dd 82%, rgba(255,255,255,0.92) 100%)`,
+            background: `linear-gradient(125deg, rgba(255,255,255,0.94) 0%, ${activeTile.c1}cc 32%, rgba(255,255,255,0.48) 55%, ${activeTile.c2}dd 82%, rgba(255,255,255,0.94) 100%)`,
           }}
         >
           <div
-            className="relative w-full h-[28px] sm:h-[31px] px-3.5 sm:px-5 flex items-center justify-center gap-1.5 sm:gap-2 overflow-hidden transition-colors duration-300"
+            className="relative h-[30px] sm:h-[34px] min-w-[116px] sm:min-w-[138px] px-4 sm:px-6 flex items-center justify-center gap-2 overflow-hidden transition-colors duration-300"
             style={{
               clipPath:
                 'polygon(10px 0%, calc(100% - 10px) 0%, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0% 50%)',
-              background: `linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(15,23,42,0.40) 48%, ${activeTile.c1}2b 100%)`,
-              backdropFilter: 'blur(12px) saturate(155%)',
-              WebkitBackdropFilter: 'blur(12px) saturate(155%)',
+              background: `linear-gradient(180deg, rgba(255,255,255,0.24) 0%, rgba(15,23,42,0.42) 48%, ${activeTile.c1}30 100%)`,
+              backdropFilter: 'blur(10px) saturate(160%)',
+              WebkitBackdropFilter: 'blur(10px) saturate(160%)',
             }}
           >
             <span
@@ -582,7 +520,7 @@ export const HomeWheel3D: React.FC<HomeWheel3DProps> = ({
               className="pointer-events-none absolute inset-x-3 top-0 h-[44%]"
               style={{
                 background:
-                  'linear-gradient(180deg, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0) 100%)',
+                  'linear-gradient(180deg, rgba(255,255,255,0.38) 0%, rgba(255,255,255,0) 100%)',
               }}
             />
             <span
@@ -594,19 +532,19 @@ export const HomeWheel3D: React.FC<HomeWheel3DProps> = ({
               }}
             />
             <span
-              className="relative z-10 font-bold truncate leading-tight text-center"
+              className="relative z-10 font-black uppercase whitespace-nowrap truncate leading-none text-center"
               style={{
-                fontFamily: 'var(--font-sans)',
-                fontSize: portrait ? 10 : Math.max(11, Math.min(13.5, Math.round(orbSize * 0.031))),
-                letterSpacing: '0.04em',
-                backgroundImage: `linear-gradient(90deg, #ffffff 0%, ${activeTile.titleGrad[1]} 52%, ${activeTile.titleGrad[2]} 100%)`,
+                fontFamily: 'var(--font-display)',
+                fontSize: portrait ? 12.5 : 15,
+                letterSpacing: '0.10em',
+                backgroundImage: `linear-gradient(180deg, #ffffff 0%, ${activeTile.titleGrad[1]} 58%, ${activeTile.titleGrad[2]} 100%)`,
                 WebkitBackgroundClip: 'text',
                 backgroundClip: 'text',
                 color: 'transparent',
-                filter: 'drop-shadow(0 1.5px 5px rgba(0,0,0,0.9))',
+                filter: `drop-shadow(0 1.5px 5px rgba(0,0,0,0.92)) drop-shadow(0 0 8px ${activeTile.c1}66)`,
               }}
             >
-              {activeTile.subtitle}
+              {activeTile.name}
             </span>
             <span
               aria-hidden="true"

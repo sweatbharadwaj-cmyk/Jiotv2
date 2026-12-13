@@ -85,29 +85,48 @@ export const MUSIC_PLATFORM_HUBS: MusicPlatformHub[] = [
 
 export type RadioCategoryId =
   | 'All'
-  | 'AIR'
+  | 'HindiMusic'
+  | 'Retro90s'
+  | 'HindiNews'
+  | 'Movies'
+  | 'EnglishMusic'
+  | 'EnglishNews'
+  | 'Punjabi'
+  | 'Bhojpuri'
+  | 'Haryanvi'
+  | 'Regional'
   | 'Bhakti'
+  | 'AIR'
   | 'IndiaFM'
+  | 'Sports'
   | 'MusicTV'
   | 'News'
-  | 'Sports'
   | 'World';
 
 export interface RadioCategoryMeta {
   id: RadioCategoryId;
   label: string;
   shortLabel: string;
+  subtitle: string;
 }
 
 export const RADIO_CATEGORIES: RadioCategoryMeta[] = [
-  { id: 'All', label: 'All Stations', shortLabel: 'All' },
-  { id: 'AIR', label: 'All India Radio', shortLabel: 'AIR' },
-  { id: 'Bhakti', label: 'Bhakti & Devotional', shortLabel: 'Bhakti' },
-  { id: 'IndiaFM', label: 'India FM', shortLabel: 'India FM' },
-  { id: 'MusicTV', label: 'Music TV Audio', shortLabel: 'Music TV' },
-  { id: 'News', label: 'TV News Audio', shortLabel: 'TV News' },
-  { id: 'Sports', label: 'Sports Audio', shortLabel: 'Sports' },
-  { id: 'World', label: 'World Famous', shortLabel: 'World' },
+  { id: 'All', label: 'All Stations', shortLabel: 'All', subtitle: 'Curated Live FM, AIR & YouTube Audio' },
+  { id: 'HindiMusic', label: 'Hindi Music', shortLabel: 'Hindi', subtitle: 'Bollywood Hits, Romantic & Indie Audio' },
+  { id: 'Retro90s', label: '90s Music', shortLabel: '90s', subtitle: 'Evergreen Kumar Sanu, Lata & Kishore Gold' },
+  { id: 'HindiNews', label: 'Hindi News', shortLabel: 'Hindi News', subtitle: '24x7 Live Hindi News Broadcast Audio' },
+  { id: 'Movies', label: 'Movies & OST', shortLabel: 'Movies', subtitle: 'Cinema Soundtracks, Dialogues & Scores' },
+  { id: 'EnglishMusic', label: 'English Music', shortLabel: 'English', subtitle: 'Global Pop, Acoustic, Lo-Fi & Classic Rock' },
+  { id: 'EnglishNews', label: 'English News', shortLabel: 'Eng News', subtitle: 'World & India English News Audio' },
+  { id: 'Punjabi', label: 'Punjabi Music', shortLabel: 'Punjabi', subtitle: 'Non-Stop Punjabi Beats & Bhangra' },
+  { id: 'Bhojpuri', label: 'Bhojpuri Music', shortLabel: 'Bhojpuri', subtitle: 'Bhojpuri Chartbusters & Lokgeet' },
+  { id: 'Haryanvi', label: 'Haryanvi Music', shortLabel: 'Haryanvi', subtitle: 'Haryanvi DJ Hits & Folk Audio' },
+  { id: 'Regional', label: 'Regional FM', shortLabel: 'Regional', subtitle: 'Tamil, Telugu, Marathi, Bengali & More' },
+  { id: 'Bhakti', label: 'Bhakti & Live YT', shortLabel: 'Bhakti', subtitle: 'Live Temple Darshan, Aarti, Bhajan & Katha' },
+  { id: 'AIR', label: 'All India Radio', shortLabel: 'AIR', subtitle: 'Akashvani · Vividh Bharati & FM Gold' },
+  { id: 'IndiaFM', label: 'India FM', shortLabel: 'India FM', subtitle: 'Mirchi, Red FM, Fever & City Stations' },
+  { id: 'Sports', label: 'Sports Audio', shortLabel: 'Sports', subtitle: 'Live Cricket Commentary & Sports Talk' },
+  { id: 'MusicTV', label: 'Music TV Audio', shortLabel: 'Music TV', subtitle: '24x7 Music Channels in Pure Audio Mode' },
 ];
 
 export interface RadioStation {
@@ -125,6 +144,7 @@ export interface RadioStation {
   favicon?: string;
   bitrate?: number;
   country?: string;
+  sourceTag?: string;
   accentFrom: string;
   accentTo: string;
 }

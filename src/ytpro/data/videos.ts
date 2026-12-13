@@ -30,12 +30,16 @@ export interface VideoChapter {
 
 export const VIDEO_CATEGORIES = [
   'For You',
-  '4K Cinema',
+  'Music',
   'Live',
+  'News',
   'Movies & Trailers',
   'Cricket & Sports',
+  'Entertainment',
+  'Comedy',
   'Gaming',
   'Tech & Mobile',
+  '4K Cinema',
   'Podcasts',
   'Coding',
   'Science & Space',

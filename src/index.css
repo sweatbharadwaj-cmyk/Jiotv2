@@ -30,41 +30,43 @@
    Pure transparent crystal glass with bright white specular rims & top gloss
    ============================================================================ */
 
-/* Top 5 Ultra-Clear 3D Sculpted Refractive Crystal Glass Cards (Luxury Mobile, Tablet & Desktop) */
+/* Top 5 Ultra-Clear 3D Sculpted Refractive Optical Glass Cards (Pure 3D Sheesha Crystal!) */
 .crystal-glass {
   position: relative;
   overflow: hidden;
   background: linear-gradient(
     162deg,
-    rgba(255, 255, 255, 0.20) 0%,
-    rgba(255, 255, 255, 0.04) 44%,
-    rgba(0, 0, 0, 0.14) 76%,
-    rgba(255, 255, 255, 0.11) 100%
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(255, 255, 255, 0.05) 38%,
+    rgba(255, 255, 255, 0.02) 68%,
+    rgba(255, 255, 255, 0.16) 100%
   );
-  backdrop-filter: blur(12px) saturate(165%);
-  -webkit-backdrop-filter: blur(12px) saturate(165%);
-  border: 1.5px solid rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(8px) saturate(175%) brightness(1.06);
+  -webkit-backdrop-filter: blur(8px) saturate(175%) brightness(1.06);
+  border: 1.6px solid rgba(255, 255, 255, 0.90);
   box-shadow:
-    0 14px 30px -10px rgba(0, 0, 0, 0.52),
-    0 4px 10px -4px rgba(0, 0, 0, 0.34),
-    inset 0 2px 3px rgba(255, 255, 255, 0.92),
-    inset 0 -3px 6px rgba(0, 0, 0, 0.32),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+    0 16px 34px -10px rgba(0, 0, 0, 0.48),
+    0 4px 12px -4px rgba(0, 0, 0, 0.28),
+    inset 0 2.5px 4px rgba(255, 255, 255, 0.96),
+    inset 2px 0 3px rgba(255, 255, 255, 0.36),
+    inset -2px 0 3px rgba(255, 255, 255, 0.28),
+    inset 0 -3px 7px rgba(255, 255, 255, 0.26),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.22);
 }
 
 .crystal-glass::before {
   content: '';
   position: absolute;
-  left: 3%;
-  right: 3%;
+  left: 2%;
+  right: 2%;
   top: 1px;
-  height: 30%;
+  height: 36%;
   border-radius: 16px 16px 50% 50%;
   pointer-events: none;
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.34) 0%,
-    rgba(255, 255, 255, 0.08) 58%,
+    rgba(255, 255, 255, 0.46) 0%,
+    rgba(255, 255, 255, 0.14) 52%,
     rgba(255, 255, 255, 0) 100%
   );
 }
@@ -72,53 +74,63 @@
 .crystal-glass::after {
   content: '';
   position: absolute;
-  left: 12%;
-  right: 12%;
+  left: 8%;
+  right: 8%;
   bottom: 0;
-  height: 1.5px;
+  height: 2px;
   pointer-events: none;
   background: linear-gradient(
     90deg,
     rgba(255, 255, 255, 0) 0%,
-    rgba(255, 255, 255, 0.65) 50%,
+    rgba(255, 255, 255, 0.88) 50%,
     rgba(255, 255, 255, 0) 100%
   );
 }
 
-/* 100% Pure Ultra-Clear Crystal 360° Glass Sphere (Flanking Wings — Maximum Transparency, Zero Fog) */
+/* 100% Pure Ultra-Clear 3D Optical Glass Sphere (Flanking Wings — Real Glass Refraction & Rim Bevel) */
 .crystal-sphere-orb {
   position: relative;
   border-radius: 9999px;
   background: radial-gradient(
-    circle at 50% 50%,
-    rgba(255, 255, 255, 0) 86%,
-    rgba(255, 255, 255, 0.025) 94%,
-    rgba(255, 255, 255, 0.14) 100%
+    circle at 50% 42%,
+    rgba(255, 255, 255, 0.025) 0%,
+    rgba(255, 255, 255, 0.005) 66%,
+    rgba(255, 255, 255, 0.10) 88%,
+    rgba(255, 255, 255, 0.30) 100%
   );
-  border: 1.25px solid rgba(255, 255, 255, 0.64);
+  backdrop-filter: blur(2px) saturate(135%) brightness(1.04);
+  -webkit-backdrop-filter: blur(2px) saturate(135%) brightness(1.04);
+  border: 1.5px solid rgba(255, 255, 255, 0.86);
   box-shadow:
-    0 16px 32px -14px rgba(0, 0, 0, 0.40),
-    inset 0 1.5px 2.5px rgba(255, 255, 255, 0.80),
-    inset 0 -2px 5px rgba(255, 255, 255, 0.18);
+    0 18px 36px -12px rgba(0, 0, 0, 0.44),
+    inset 0 2.5px 4px rgba(255, 255, 255, 0.96),
+    inset 0 -4px 10px rgba(255, 255, 255, 0.36),
+    inset 2px 0 6px rgba(255, 255, 255, 0.30),
+    inset -2px 0 6px rgba(255, 255, 255, 0.30);
 }
 
-/* Luxury Center Hero — 100% Ultra-Clear See-Through 360° Optical Glass Sphere */
+/* Luxury Center Hero — 100% Ultra-Clear 3D Optical Crystal Glass Sphere */
 .crystal-sphere-orb-active {
   position: relative;
   border-radius: 9999px;
   background: radial-gradient(
-    circle at 50% 50%,
-    rgba(255, 255, 255, 0) 87%,
-    rgba(255, 255, 255, 0.03) 94%,
-    rgba(255, 255, 255, 0.17) 100%
+    circle at 50% 40%,
+    rgba(255, 255, 255, 0.03) 0%,
+    rgba(255, 255, 255, 0.008) 64%,
+    rgba(255, 255, 255, 0.12) 86%,
+    rgba(255, 255, 255, 0.36) 100%
   );
-  border: 1.8px solid transparent;
+  backdrop-filter: blur(2px) saturate(140%) brightness(1.05);
+  -webkit-backdrop-filter: blur(2px) saturate(140%) brightness(1.05);
+  border: 2px solid transparent;
   background-clip: padding-box;
   box-shadow:
-    0 28px 56px -16px rgba(0, 0, 0, 0.50),
-    0 6px 18px -6px rgba(0, 0, 0, 0.24),
-    inset 0 2px 3.5px rgba(255, 255, 255, 0.94),
-    inset 0 -3px 7px rgba(255, 255, 255, 0.24);
+    0 30px 60px -16px rgba(0, 0, 0, 0.52),
+    0 8px 22px -6px rgba(0, 0, 0, 0.26),
+    inset 0 3px 5px rgba(255, 255, 255, 0.98),
+    inset 0 -5px 12px rgba(255, 255, 255, 0.42),
+    inset 3px 0 8px rgba(255, 255, 255, 0.34),
+    inset -3px 0 8px rgba(255, 255, 255, 0.34);
 }
 
 /* Razor-Thin 360° Subtle Neon Light Ring — Center Sphere */

@@ -1,49 +1,121 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeWheelMetrics, computeWheelSlot, modWheel } from './wheelGeometry';
+import {
+  computeWheelMetrics,
+  computeWheelSlot,
+  modWheel,
+  projectOrbHorizontalBounds,
+} from './wheelGeometry';
 
-test('computeWheelMetrics produces enlarged hero orb within stage bounds on desktop and mobile', () => {
-  const desktop = computeWheelMetrics(1440, 740, false);
-  assert.ok(desktop.orbSize >= 320 && desktop.orbSize <= 520, `Expected enlarged desktop orb, got ${desktop.orbSize}`);
-  assert.ok(desktop.orbSize + desktop.labelZoneH <= 740, 'Hero orb + label must fit inside stage height');
+function computeExposedFraction(
+  prevX: number,
+  prevOuter: number,
+  currX: number,
+  currInner: number,
+  currOuter: number
+): number {
+  const prevRightEdge = prevX + prevOuter;
+  const currRightEdge = currX + currOuter;
+  const currTotalW = currInner + currOuter;
+  return (currRightEdge - prevRightEdge) / currTotalW;
+}
 
-  const mobile = computeWheelMetrics(390, 620, true);
-  assert.ok(mobile.orbSize >= 230 && mobile.orbSize <= 380, `Expected enlarged mobile orb, got ${mobile.orbSize}`);
-  assert.ok(mobile.orbSize + mobile.labelZoneH <= 620, 'Mobile orb + label must fit inside stage height');
+test('computeWheelMetrics clears bottom pill and sizes cleanly across desktop, laptop, tablet, and mobile', () => {
+  const viewports = [
+    { name: 'Desktop 1440', w: 1440, h: 740, portrait: false, minOrb: 350, maxOrb: 424 },
+    { name: 'Laptop 1280', w: 1280, h: 580, portrait: false, minOrb: 315, maxOrb: 390 },
+    { name: 'Tablet Landscape 1024', w: 1024, h: 620, portrait: false, minOrb: 275, maxOrb: 344 },
+    { name: 'Tablet Portrait 768', w: 768, h: 880, portrait: true, minOrb: 250, maxOrb: 324 },
+    { name: 'Tablet Portrait 820', w: 820, h: 980, portrait: true, minOrb: 270, maxOrb: 324 },
+    { name: 'Mobile Portrait 390', w: 390, h: 560, portrait: true, minOrb: 205, maxOrb: 252 },
+  ];
+
+  for (const vp of viewports) {
+    const m = computeWheelMetrics(vp.w, vp.h, vp.portrait, 72);
+    assert.ok(
+      m.orbSize >= vp.minOrb && m.orbSize <= vp.maxOrb,
+      `${vp.name}: expected orbSize in [${vp.minOrb}, ${vp.maxOrb}], got ${m.orbSize}`
+    );
+    const bottomEdge = vp.h / 2 + m.wheelOffsetY + m.orbSize / 2;
+    assert.ok(
+      bottomEdge <= vp.h - 66,
+      `${vp.name}: orb bottom (${bottomEdge}) must clear bottom pill (${vp.h - 66})`
+    );
+  }
 });
 
-test('computeWheelSlot keeps center orb straight and slants flanking orbs sharply with progressive shrinkage', () => {
-  const stageW = 1440;
-  const metrics = computeWheelMetrics(stageW, 740, false);
+test('every wing pill (±1..±4) stays 83%..93% visible, shorter than center, tilted inward, with ZERO burying on desktop & tablet', () => {
+  const cases = [
+    { name: 'Desktop 1440', w: 1440, h: 740, portrait: false, maxSlotInView: 4 },
+    { name: 'Laptop 1280', w: 1280, h: 640, portrait: false, maxSlotInView: 4 },
+    { name: 'Tablet Landscape 1024', w: 1024, h: 620, portrait: false, maxSlotInView: 3 },
+    { name: 'Tablet Portrait 768', w: 768, h: 880, portrait: true, maxSlotInView: 2 },
+    { name: 'Tablet Portrait 820', w: 820, h: 980, portrait: true, maxSlotInView: 2 },
+  ];
 
-  const center = computeWheelSlot(4, 4, 0, 9, metrics, stageW, false);
-  const left1 = computeWheelSlot(3, 4, 0, 9, metrics, stageW, false);
-  const right1 = computeWheelSlot(5, 4, 0, 9, metrics, stageW, false);
-  const right2 = computeWheelSlot(6, 4, 0, 9, metrics, stageW, false);
-  const right3 = computeWheelSlot(7, 4, 0, 9, metrics, stageW, false);
+  for (const vp of cases) {
+    const metrics = computeWheelMetrics(vp.w, vp.h, vp.portrait, 72);
+    const slots = [0, 1, 2, 3, 4].map((offset) =>
+      computeWheelSlot(4 + offset, 4, 0, 9, metrics, vp.w, vp.portrait)
+    );
+    const left1 = computeWheelSlot(3, 4, 0, 9, metrics, vp.w, vp.portrait);
 
-  // Center faces completely straight at full scale
-  assert.equal(center.isCenter, true);
-  assert.equal(center.rotY, 0);
-  assert.equal(center.rotX, 0);
-  assert.equal(center.rotZ, 0);
-  assert.equal(center.scale, 1);
-  assert.equal(center.z, 0);
+    // Symmetry check
+    assert.equal(Math.round(left1.x), -Math.round(slots[1].x));
+    assert.equal(Math.round(left1.rotY), -Math.round(slots[1].rotY));
 
-  // Flanking left/right slant cleanly in 3D (20°..52° readable range), stay lushly sized, and tuck tightly with zero empty gap
-  assert.equal(left1.isCenter, false);
-  assert.equal(right1.isCenter, false);
-  assert.ok(Math.abs(left1.rotY) >= 20 && Math.abs(left1.rotY) <= 32, `Expected readable slot-1 3D slant 20..32 deg, got ${left1.rotY}`);
-  assert.ok(Math.abs(right3.rotY) <= 52, `Expected outer 3D slant <= 52 deg so logo stays readable, got ${right3.rotY}`);
-  assert.ok(right1.scale >= 0.80 && right1.scale < 1.0, `Expected lush slot-1 scale >= 0.80, got ${right1.scale}`);
-  assert.ok(right1.x < metrics.orbSize * 0.72, `Expected tight gap-free overlap on slot 1, got x=${right1.x} vs orbSize=${metrics.orbSize}`);
-  assert.equal(Math.round(left1.rotY), -Math.round(right1.rotY));
-  assert.equal(Math.round(left1.x), -Math.round(right1.x));
-  assert.ok(left1.z < 0 && right1.z < 0, 'Flanking orbs must recede in Z depth');
+    // Dramatic inward 3D slant
+    assert.ok(left1.rotY >= 38 && slots[1].rotY <= -38, `${vp.name}: slot ±1 must tilt inward >= 38°`);
+    assert.ok(Math.abs(slots[4].rotY) >= 64 && Math.abs(slots[4].rotY) <= 70, `${vp.name}: slot ±4 tilt should be 64..70°`);
 
-  // Progressive scale shrinkage & depth ordering
-  assert.ok(center.scale > right1.scale && right1.scale > right2.scale && right2.scale > right3.scale);
-  assert.ok(center.zIndex > right1.zIndex && right1.zIndex > right2.zIndex && right2.zIndex > right3.zIndex);
+    // Even after perspective expansion of near edge, ±1 stays strictly shorter than center!
+    const b1 = projectOrbHorizontalBounds(
+      metrics.orbSize,
+      slots[1].scale,
+      Math.abs(slots[1].rotY),
+      metrics.localPerspectivePx
+    );
+    assert.ok(
+      b1.nearEdgeHeight < metrics.orbSize * 0.96,
+      `${vp.name}: ±1 near-edge height (${b1.nearEdgeHeight.toFixed(1)}) must stay strictly shorter than center (${metrics.orbSize})`
+    );
+
+    // Check exact projected visibility for every adjacent pair (no hiding, no wide empty gap!)
+    for (let k = 1; k <= 4; k++) {
+      const prev = slots[k - 1];
+      const curr = slots[k];
+      const prevB = projectOrbHorizontalBounds(
+        metrics.orbSize,
+        prev.scale,
+        Math.abs(prev.rotY),
+        metrics.localPerspectivePx
+      );
+      const currB = projectOrbHorizontalBounds(
+        metrics.orbSize,
+        curr.scale,
+        Math.abs(curr.rotY),
+        metrics.localPerspectivePx
+      );
+      const exposed = computeExposedFraction(prev.x, prevB.outerHalf, curr.x, currB.innerHalf, currB.outerHalf);
+      assert.ok(
+        exposed >= 0.83 && exposed <= 0.93,
+        `${vp.name} slot ${k}: expected 83%..93% exposed face (no burying & no wide gap), got ${(exposed * 100).toFixed(1)}%`
+      );
+    }
+
+    // Outermost guaranteed in-view slot stays strictly inside viewport bounds
+    const outerSlot = slots[vp.maxSlotInView];
+    const outerBounds = projectOrbHorizontalBounds(
+      metrics.orbSize,
+      outerSlot.scale,
+      Math.abs(outerSlot.rotY),
+      metrics.localPerspectivePx
+    );
+    assert.ok(
+      outerSlot.x + outerBounds.outerHalf <= vp.w * 0.5 + 2,
+      `${vp.name}: slot ±${vp.maxSlotInView} outer edge (${(outerSlot.x + outerBounds.outerHalf).toFixed(1)}) must fit within half-width (${vp.w * 0.5})`
+    );
+  }
 });
 
 test('computeWheelSlot wraps cleanly across index 0 and totalItems - 1 boundary', () => {

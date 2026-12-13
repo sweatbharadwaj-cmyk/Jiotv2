@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { HubAppItem } from '../data/stvCatalog';
 import iconYtMusicV4 from '../assets/images/ytmusic_emblem_v4_1797073835061.jpg';
 import { computeWheelMetrics, computeWheelSlot } from '../utils/wheelGeometry';
+import { CrystalStarGlints } from './CrystalStarGlints';
 
 interface PlatformWheel3DProps {
   items: HubAppItem[];
@@ -11,6 +12,8 @@ interface PlatformWheel3DProps {
   onLaunch: (item: HubAppItem) => void;
   portrait: boolean;
   disabled?: boolean;
+  /** When true, clicking the centered orb opens item.url directly in a new tab via native <a> (zero intermediate screen) */
+  directLinkOnCenter?: boolean;
 }
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -22,25 +25,50 @@ function mod(i: number, n: number): number {
 }
 
 /**
- * Curated Official High-Res Brand Logo URLs + Google High-Res App Icon CDN
- * with instant automatic fallback to bespoke crystal vector medallion if offline/blocked.
+ * Official Real Brand Logo URLs for All OTT & Music Platforms
+ * Every platform resolves to its real official icon/logo (SimpleIcons official brand vector or
+ * official domain high-res icon via Google S2 256px CDN) — ZERO fake hand-drawn OTT logos!
  */
 const OFFICIAL_LOGO_URLS: Record<string, string> = {
-  // Famous & India OTTs
+  // Global & Famous OTTs (Official verified brand vector marks)
   netflix: 'https://cdn.simpleicons.org/netflix/E50914',
   hulu: 'https://cdn.simpleicons.org/hulu/1CE783',
   bilibili: 'https://cdn.simpleicons.org/bilibili/00A1D6',
   crunchyroll: 'https://cdn.simpleicons.org/crunchyroll/F47521',
   appletv: 'https://cdn.simpleicons.org/appletv/FFFFFF',
   paramount: 'https://cdn.simpleicons.org/paramountplus/0064FF',
-  hbomax: 'https://cdn.simpleicons.org/hbo/FFFFFF',
   mubi: 'https://cdn.simpleicons.org/mubi/FFFFFF',
+  // Official Domain High-Res Logos for India & Global OTTs
+  primevideo: 'https://www.google.com/s2/favicons?domain=primevideo.com&sz=256',
+  hbomax: 'https://www.google.com/s2/favicons?domain=max.com&sz=256',
+  jiohotstar: 'https://www.google.com/s2/favicons?domain=hotstar.com&sz=256',
+  sonyliv: 'https://www.google.com/s2/favicons?domain=sonyliv.com&sz=256',
+  zee5: 'https://www.google.com/s2/favicons?domain=zee5.com&sz=256',
+  mxplayer: 'https://www.google.com/s2/favicons?domain=mxplayer.in&sz=256',
+  sunnxt: 'https://www.google.com/s2/favicons?domain=sunnxt.com&sz=256',
+  aha: 'https://www.google.com/s2/favicons?domain=aha.video&sz=256',
+  hoichoi: 'https://www.google.com/s2/favicons?domain=hoichoi.tv&sz=256',
+  shemaroome: 'https://www.google.com/s2/favicons?domain=shemaroome.com&sz=256',
+  chaupal: 'https://www.google.com/s2/favicons?domain=chaupal.tv&sz=256',
+  stage: 'https://www.google.com/s2/favicons?domain=stage.in&sz=256',
+  waves: 'https://www.google.com/s2/favicons?domain=wavespb.com&sz=256',
+  epicon: 'https://www.google.com/s2/favicons?domain=epicon.in&sz=256',
+  manoramamax: 'https://www.google.com/s2/favicons?domain=manoramamax.com&sz=256',
+  erosnow: 'https://www.google.com/s2/favicons?domain=erosnow.com&sz=256',
+  hungama: 'https://www.google.com/s2/favicons?domain=hungama.com&sz=256',
+  disneyplus: 'https://www.google.com/s2/favicons?domain=disneyplus.com&sz=256',
+  discoveryplus: 'https://www.google.com/s2/favicons?domain=discoveryplus.in&sz=256',
+  docubay: 'https://www.google.com/s2/favicons?domain=docubay.com&sz=256',
+  lionsgate: 'https://www.google.com/s2/favicons?domain=lionsgateplay.com&sz=256',
+  viki: 'https://www.google.com/s2/favicons?domain=viki.com&sz=256',
+  iqiyi: 'https://www.google.com/s2/favicons?domain=iq.com&sz=256',
   // Online Music OTTs
   spotify: 'https://cdn.simpleicons.org/spotify/1DB954',
   applemusic: 'https://cdn.simpleicons.org/applemusic/FA243C',
   soundcloud: 'https://cdn.simpleicons.org/soundcloud/FF5500',
   audiomack: 'https://cdn.simpleicons.org/audiomack/FFA200',
   tidal: 'https://cdn.simpleicons.org/tidal/FFFFFF',
+  amazonmusic: 'https://www.google.com/s2/favicons?domain=music.amazon.in&sz=256',
 };
 
 const SIMPLE_ICON_DARK_BACKING = new Set([
@@ -50,7 +78,6 @@ const SIMPLE_ICON_DARK_BACKING = new Set([
   'crunchyroll',
   'appletv',
   'paramount',
-  'hbomax',
   'mubi',
   'spotify',
   'applemusic',
@@ -60,10 +87,9 @@ const SIMPLE_ICON_DARK_BACKING = new Set([
 ]);
 
 /**
- * Official Real Brand Logo + 3D Circular Crystal Medallion Fallback
- * Loads genuine brand logos from the internet for Netflix, JioHotstar, Prime Video, Sony LIV,
- * ZEE5, JioSaavn, Spotify, Gaana, Wynk, Saregama, Hungama, Apple Music, Amazon Music, etc.,
- * framed inside a glossy 3D circular crystal badge.
+ * Official Real Brand Logo + 3D Circular Crystal Medallion
+ * Loads genuine official logos for all 30 OTTs and Music platforms, framed cleanly inside
+ * a circular glossy crystal medallion.
  */
 export const PlatformBrandMedallion: React.FC<{
   item: HubAppItem;
@@ -71,21 +97,23 @@ export const PlatformBrandMedallion: React.FC<{
   variant: 'ott' | 'music' | 'radio';
 }> = ({ item, size, variant }) => {
   const uid = `med_${item.id}_${size}`;
-  const primarySimpleUrl = OFFICIAL_LOGO_URLS[item.id] || item.logoUrl;
-  // Never upscale tiny square Google favicons on large 360° crystal orbs — use crisp vector SVGs / bespoke circular medallions
-  const faviconUrl =
-    !primarySimpleUrl && item.domain && variant === 'radio'
-      ? `https://www.google.com/s2/favicons?domain=${item.domain}&sz=256`
-      : null;
+  const primaryOfficialUrl = OFFICIAL_LOGO_URLS[item.id] || item.logoUrl;
+  const domainFaviconUrl = item.domain
+    ? `https://www.google.com/s2/favicons?domain=${item.domain}&sz=256`
+    : null;
+  const secondaryDomainUrl =
+    domainFaviconUrl && domainFaviconUrl !== primaryOfficialUrl ? domainFaviconUrl : null;
 
-  // Stage 0 = official vector SVG / GitHub tvg-logo; Stage 1 = high-res favicon (radio only); Stage 2 = crisp 360° SVG vector medallion
-  const [logoStage, setLogoStage] = useState<number>(primarySimpleUrl ? 0 : faviconUrl ? 1 : 2);
+  // Stage 0 = curated official logo; Stage 1 = official domain high-res icon; Stage 2 = crisp monogram fallback
+  const [logoStage, setLogoStage] = useState<number>(
+    primaryOfficialUrl ? 0 : domainFaviconUrl ? 1 : 2
+  );
 
   useEffect(() => {
-    setLogoStage(primarySimpleUrl ? 0 : faviconUrl ? 1 : 2);
-  }, [item.id, primarySimpleUrl, faviconUrl]);
+    setLogoStage(primaryOfficialUrl ? 0 : domainFaviconUrl ? 1 : 2);
+  }, [item.id, primaryOfficialUrl, domainFaviconUrl]);
 
-  // Bespoke brand-new luxury rose-gold vinyl emblem for YT Music (completely replaces rejected icon)
+  // Bespoke luxury rose-gold vinyl emblem for YT Music
   if (item.id === 'ytmusic') {
     return (
       <div
@@ -116,16 +144,16 @@ export const PlatformBrandMedallion: React.FC<{
   }
 
   const activeImgSrc =
-    logoStage === 0 && primarySimpleUrl
-      ? primarySimpleUrl
-      : logoStage <= 1 && faviconUrl
-      ? faviconUrl
+    logoStage === 0 && primaryOfficialUrl
+      ? primaryOfficialUrl
+      : logoStage <= 1 && (secondaryDomainUrl || domainFaviconUrl)
+      ? secondaryDomainUrl || domainFaviconUrl
       : null;
 
-  const isSimpleIcon =
+  const isSimpleVector =
     logoStage === 0 &&
-    Boolean(primarySimpleUrl) &&
-    (SIMPLE_ICON_DARK_BACKING.has(item.id) || Boolean(item.logoUrl));
+    Boolean(primaryOfficialUrl) &&
+    SIMPLE_ICON_DARK_BACKING.has(item.id);
 
   if (activeImgSrc) {
     return (
@@ -133,11 +161,11 @@ export const PlatformBrandMedallion: React.FC<{
         style={{
           width: size,
           height: size,
-          background: isSimpleIcon
+          background: isSimpleVector
             ? `radial-gradient(circle at 32% 24%, #1f2438 0%, #0d1020 72%, #070913 100%)`
-            : `radial-gradient(circle at 32% 24%, #ffffff 0%, #f1f5f9 78%, #cbd5e1 100%)`,
+            : `radial-gradient(circle at 32% 24%, #ffffff 0%, #f8fafc 78%, #e2e8f0 100%)`,
           boxShadow: `0 12px 24px rgba(0,0,0,0.46), 0 0 14px ${item.color}66, inset 0 2px 4px rgba(255,255,255,0.65)`,
-          border: '2.5px solid rgba(255,255,255,0.88)',
+          border: '2.5px solid rgba(255,255,255,0.9)',
         }}
         className="relative rounded-full overflow-hidden flex items-center justify-center select-none pointer-events-none shrink-0"
       >
@@ -148,20 +176,22 @@ export const PlatformBrandMedallion: React.FC<{
           draggable={false}
           onLoad={(e) => {
             const img = e.currentTarget;
-            // Reject blurry low-res raster favicons (< 128px) so every 360° orb stays razor-sharp
-            if (!isSimpleIcon && img.naturalWidth > 0 && img.naturalWidth < 128) {
-              setLogoStage(2);
+            // Only reject tiny 16px generic default globe placeholders; keep all real official icons (32px..256px+)
+            if (!isSimpleVector && img.naturalWidth > 0 && img.naturalWidth <= 16) {
+              if (logoStage === 0 && secondaryDomainUrl) setLogoStage(1);
+              else setLogoStage(2);
             }
           }}
           onError={() => {
-            if (logoStage === 0 && faviconUrl) setLogoStage(1);
+            if (logoStage === 0 && secondaryDomainUrl) setLogoStage(1);
             else setLogoStage(2);
           }}
           style={{
-            width: isSimpleIcon ? '56%' : '76%',
-            height: isSimpleIcon ? '56%' : '76%',
+            width: isSimpleVector ? '58%' : '82%',
+            height: isSimpleVector ? '58%' : '82%',
             objectFit: 'contain',
-            filter: isSimpleIcon ? `drop-shadow(0 4px 10px ${item.color}88)` : undefined,
+            borderRadius: isSimpleVector ? '0%' : '22%',
+            filter: isSimpleVector ? `drop-shadow(0 4px 10px ${item.color}88)` : undefined,
           }}
           className="relative z-10 select-none pointer-events-none"
         />
@@ -610,6 +640,7 @@ export const PlatformWheel3D: React.FC<PlatformWheel3DProps> = ({
   onLaunch,
   portrait,
   disabled = false,
+  directLinkOnCenter = false,
 }) => {
   const n = items.length;
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -795,7 +826,7 @@ export const PlatformWheel3D: React.FC<PlatformWheel3DProps> = ({
     );
   }
 
-  const metrics = computeWheelMetrics(stage.w, stage.h, portrait, 44);
+  const metrics = computeWheelMetrics(stage.w, stage.h, portrait, variant === 'radio' ? 112 : 72);
   const { orbSize, itemW, itemH, iconSize, wheelOffsetY, perCardPx, localPerspectivePx } = metrics;
 
   const handlePointerDown = (e: React.PointerEvent) => {
@@ -928,10 +959,163 @@ export const PlatformWheel3D: React.FC<PlatformWheel3DProps> = ({
           if (a > 4.6) return null;
 
           const { zIndex, opacity, isCenter } = slot;
-          const showLabel = portrait ? isCenter : true;
-          const labelOpacity = isCenter
-            ? 1
-            : clamp(1 - Math.max(0, a - 1) * 0.16, 0.72, 0.95);
+          const useDirectAnchor =
+            directLinkOnCenter && isCenter && a < 0.35 && /^https?:\/\//i.test(item.url);
+
+          const slotStyle: React.CSSProperties = {
+            position: 'absolute',
+            left: '50%',
+            top: '50%',
+            width: itemW,
+            height: itemH,
+            marginLeft: -itemW / 2,
+            marginTop: -itemH / 2 + wheelOffsetY,
+            zIndex,
+            opacity,
+            transform:
+              a < 0.001
+                ? `perspective(${localPerspectivePx}px) scale(1)`
+                : `translate3d(${slot.x.toFixed(2)}px, ${slot.y.toFixed(1)}px, ${slot.z}px) perspective(${localPerspectivePx}px) rotateX(${slot.rotX.toFixed(2)}deg) rotateY(${slot.rotY.toFixed(2)}deg) rotateZ(${slot.rotZ.toFixed(2)}deg) scale(${slot.scale.toFixed(4)})`,
+            transformOrigin: 'center center',
+          };
+
+          const orbInner = (
+            <div
+              style={{
+                width: orbSize,
+                height: orbSize,
+                boxShadow: isCenter
+                  ? `0 22px 46px -14px rgba(0,0,0,0.48), 0 0 16px -1px ${item.color}dd, 0 0 32px -5px ${item.accent2}aa, inset 0 0 12px -2px ${item.color}66, inset 0 2px 3.5px rgba(255,255,255,0.92)`
+                  : `0 14px 28px -12px rgba(0,0,0,0.36), 0 0 9px -2px ${item.color}aa, inset 0 0 8px -2px ${item.color}44, inset 0 1.5px 2px rgba(255,255,255,0.75)`,
+              }}
+              className={`relative rounded-full flex items-center justify-center shrink-0 ${
+                isCenter ? 'crystal-sphere-orb-active' : 'crystal-sphere-orb'
+              }`}
+            >
+              {/* Subtle Sub-Hub Accent Halo */}
+              {isCenter && (variant === 'music' || variant === 'radio') && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -inset-2.5 rounded-full neon-ring-breathe"
+                  style={{
+                    border: `1.2px dashed ${item.accent2}cc`,
+                    boxShadow: `0 0 18px -4px ${item.color}aa`,
+                  }}
+                />
+              )}
+
+              {isCenter && variant === 'ott' && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -inset-2 rounded-full"
+                  style={{
+                    border: `1px solid ${item.accent2}88`,
+                    boxShadow: `0 0 20px -6px ${item.color}99`,
+                  }}
+                />
+              )}
+
+              {/* Per-Platform Jewel Rim Band */}
+              <span
+                aria-hidden="true"
+                className={
+                  isCenter
+                    ? 'neon-crystal-ring neon-ring-breathe'
+                    : 'neon-crystal-ring-side'
+                }
+                style={{
+                  background: isCenter
+                    ? `conic-gradient(from 195deg, #ffffff 0deg, ${item.color} 64deg, #ffffff 132deg, ${item.accent2} 220deg, ${item.color}cc 296deg, #ffffff 360deg)`
+                    : `conic-gradient(from 165deg, rgba(255,255,255,0.90) 0deg, ${item.color}dd 95deg, rgba(255,255,255,0.50) 190deg, ${item.accent2}cc 280deg, rgba(255,255,255,0.90) 360deg)`,
+                  filter: isCenter
+                    ? `drop-shadow(0 0 7px ${item.color}dd) drop-shadow(0 0 14px ${item.accent2}88)`
+                    : `drop-shadow(0 0 4px ${item.color}aa)`,
+                }}
+              />
+
+              {/* Top & Bottom 4-Point Diamond Star Glints on EVERY Platform Orb */}
+              <CrystalStarGlints
+                variant="orb"
+                accent={item.color}
+                accent2={item.accent2}
+                orbSize={orbSize}
+                isCenter={isCenter}
+              />
+
+              {/* 3D Sculpted Optical Crystal Glass Reflections */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 rounded-full overflow-hidden"
+              >
+                <div
+                  className="absolute rounded-full"
+                  style={{
+                    top: '1.2%',
+                    left: '18%',
+                    width: '64%',
+                    height: '14%',
+                    background:
+                      'radial-gradient(ellipse 52% 62% at 50% 10%, rgba(255,255,255,0.92) 0%, rgba(255,255,255,0.22) 56%, rgba(255,255,255,0) 100%)',
+                  }}
+                />
+                <div
+                  className="absolute rounded-full"
+                  style={{
+                    bottom: '1.2%',
+                    left: '20%',
+                    width: '60%',
+                    height: '13%',
+                    background:
+                      'radial-gradient(ellipse 52% 58% at 50% 92%, rgba(255,255,255,0.42) 0%, rgba(255,255,255,0.08) 58%, rgba(255,255,255,0) 100%)',
+                  }}
+                />
+                {isCenter && (
+                  <div
+                    className="luxury-center-sheen absolute -inset-y-6 w-[28%]"
+                    style={{
+                      background:
+                        'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.22) 50%, rgba(255,255,255,0) 100%)',
+                    }}
+                  />
+                )}
+              </div>
+
+              {/* Dead-Center Official Real Brand Logo inside 3D Circular Crystal Medallion */}
+              <div
+                className={`relative z-10 flex items-center justify-center ${
+                  isCenter ? 'transition-transform duration-300 ease-out hover:scale-[1.03]' : ''
+                }`}
+              >
+                <PlatformBrandMedallion item={item} size={iconSize} variant={variant} />
+              </div>
+            </div>
+          );
+
+          if (useDirectAnchor) {
+            return (
+              <a
+                key={item.id}
+                href={item.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                draggable={false}
+                data-wheel-slot="center"
+                data-testid={`ott-direct-link-${item.id}`}
+                onClick={(e) => {
+                  if (disabled || performance.now() < suppressClickUntilRef.current) {
+                    e.preventDefault();
+                    return;
+                  }
+                  onLaunch(item);
+                }}
+                aria-label={`Open official ${item.name} website`}
+                style={slotStyle}
+                className="flex flex-col items-center justify-start text-white cursor-pointer focus-visible:outline-none will-change-transform no-underline"
+              >
+                {orbInner}
+              </a>
+            );
+          }
 
           return (
             <button
@@ -947,202 +1131,41 @@ export const PlatformWheel3D: React.FC<PlatformWheel3DProps> = ({
                 }
               }}
               aria-label={isCenter ? `Enter ${item.name}` : `Focus ${item.name}`}
-              style={{
-                position: 'absolute',
-                left: '50%',
-                top: '50%',
-                width: itemW,
-                height: itemH,
-                marginLeft: -itemW / 2,
-                marginTop: -itemH / 2 + wheelOffsetY - 8,
-                zIndex,
-                opacity,
-                transform:
-                  a < 0.001
-                    ? `perspective(${localPerspectivePx}px) scale(1)`
-                    : `translate3d(${slot.x.toFixed(2)}px, ${slot.y.toFixed(1)}px, ${slot.z}px) perspective(${localPerspectivePx}px) rotateX(${slot.rotX.toFixed(2)}deg) rotateY(${slot.rotY.toFixed(2)}deg) rotateZ(${slot.rotZ.toFixed(2)}deg) scale(${slot.scale.toFixed(4)})`,
-                transformOrigin: 'center center',
-              }}
+              style={slotStyle}
               className="flex flex-col items-center justify-start text-white cursor-pointer focus-visible:outline-none will-change-transform"
             >
-              {/* 100% ULTRA-TRANSPARENT 360° NEON-CRYSTAL ORB */}
-              <div
-                style={{
-                  width: orbSize,
-                  height: orbSize,
-                  boxShadow: isCenter
-                    ? `0 22px 46px -14px rgba(0,0,0,0.48), 0 0 16px -1px ${item.color}dd, 0 0 32px -5px ${item.accent2}aa, inset 0 0 12px -2px ${item.color}66, inset 0 2px 3.5px rgba(255,255,255,0.92)`
-                    : `0 14px 28px -12px rgba(0,0,0,0.36), 0 0 9px -2px ${item.color}aa, inset 0 0 8px -2px ${item.color}44, inset 0 1.5px 2px rgba(255,255,255,0.75)`,
-                }}
-                className={`relative rounded-full flex items-center justify-center shrink-0 ${
-                  isCenter ? 'crystal-sphere-orb-active' : 'crystal-sphere-orb'
-                }`}
-              >
-                {/* Subtle Sub-Hub Accent Halo */}
-                {isCenter && (variant === 'music' || variant === 'radio') && (
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute -inset-2.5 rounded-full neon-ring-breathe"
-                    style={{
-                      border: `1.2px dashed ${item.accent2}cc`,
-                      boxShadow: `0 0 18px -4px ${item.color}aa`,
-                    }}
-                  />
-                )}
-
-                {isCenter && variant === 'ott' && (
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute -inset-2 rounded-full"
-                    style={{
-                      border: `1px solid ${item.accent2}88`,
-                      boxShadow: `0 0 20px -6px ${item.color}99`,
-                    }}
-                  />
-                )}
-
-                {/* Per-Platform Jewel Rim Band (No forced gold tint!) */}
-                <span
-                  aria-hidden="true"
-                  className={
-                    isCenter
-                      ? 'neon-crystal-ring neon-ring-breathe'
-                      : 'neon-crystal-ring-side'
-                  }
-                  style={{
-                    background: isCenter
-                      ? `conic-gradient(from 195deg, #ffffff 0deg, ${item.color} 64deg, #ffffff 132deg, ${item.accent2} 220deg, ${item.color}cc 296deg, #ffffff 360deg)`
-                      : `conic-gradient(from 165deg, rgba(255,255,255,0.90) 0deg, ${item.color}dd 95deg, rgba(255,255,255,0.50) 190deg, ${item.accent2}cc 280deg, rgba(255,255,255,0.90) 360deg)`,
-                    filter: isCenter
-                      ? `drop-shadow(0 0 7px ${item.color}dd) drop-shadow(0 0 14px ${item.accent2}88)`
-                      : `drop-shadow(0 0 4px ${item.color}aa)`,
-                  }}
-                />
-
-                {/* Diamond Rim Glint Pin */}
-                {isCenter && (
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 28 28"
-                    className="diamond-glint-pin pointer-events-none absolute z-20"
-                    style={{
-                      width: Math.round(clamp(orbSize * 0.08, 18, 30)),
-                      height: Math.round(clamp(orbSize * 0.08, 18, 30)),
-                      top: '7%',
-                      left: '11%',
-                      filter: `drop-shadow(0 0 8px #ffffff) drop-shadow(0 0 12px ${item.color})`,
-                    }}
-                  >
-                    <path
-                      d="M14 0 Q15.6 12.4 28 14 Q15.6 15.6 14 28 Q12.4 15.6 0 14 Q12.4 12.4 14 0 Z"
-                      fill="#FFFFFF"
-                    />
-                  </svg>
-                )}
-
-                {/* Crisp Rim Catchlights */}
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 rounded-full overflow-hidden"
-                >
-                  <div
-                    className="absolute rounded-full"
-                    style={{
-                      top: '1.2%',
-                      left: '26%',
-                      width: '48%',
-                      height: '7.5%',
-                      background:
-                        'radial-gradient(ellipse 50% 50% at 50% 10%, rgba(255,255,255,0.90) 0%, rgba(255,255,255,0) 100%)',
-                    }}
-                  />
-                  {isCenter && (
-                    <div
-                      className="luxury-center-sheen absolute -inset-y-6 w-[28%]"
-                      style={{
-                        background:
-                          'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.18) 50%, rgba(255,255,255,0) 100%)',
-                      }}
-                    />
-                  )}
-                </div>
-
-                {/* Official Real Brand Logo inside 3D Circular Crystal Medallion */}
-                <div
-                  className={`relative z-10 flex items-center justify-center ${
-                    isCenter ? 'transition-transform duration-300 ease-out hover:scale-[1.03]' : ''
-                  }`}
-                >
-                  <PlatformBrandMedallion item={item} size={iconSize} variant={variant} />
-                </div>
-              </div>
-
-              {/* Refined Zero-Pill Per-Platform Editorial Title */}
-              {showLabel && (
-                <div
-                  style={{ opacity: labelOpacity }}
-                  className="relative z-10 w-full flex flex-col items-center text-center pt-1.5 sm:pt-2.5 px-1"
-                >
-                  <div
-                    className={`w-full truncate leading-tight ${
-                      isCenter ? 'font-extrabold' : 'font-bold text-white/95'
-                    }`}
-                    style={{
-                      fontFamily: 'var(--font-display)',
-                      fontSize: isCenter
-                        ? Math.max(16, Math.min(28, Math.round(orbSize * 0.068)))
-                        : Math.max(12.5, Math.min(20, Math.round(orbSize * 0.050))),
-                      letterSpacing: isCenter ? '0.10em' : '0.05em',
-                      textTransform: 'uppercase',
-                      ...(isCenter
-                        ? {
-                            background: `linear-gradient(180deg, #ffffff 0%, #f8fafc 52%, ${item.accent2} 100%)`,
-                            WebkitBackgroundClip: 'text',
-                            backgroundClip: 'text',
-                            color: 'transparent',
-                            filter: `drop-shadow(0 3px 10px rgba(0,0,0,0.82)) drop-shadow(0 0 12px ${item.color}55)`,
-                          }
-                        : {
-                            textShadow: '0 2px 10px rgba(0,0,0,0.88)',
-                          }),
-                    }}
-                  >
-                    {item.name}
-                  </div>
-                </div>
-              )}
+              {orbInner}
             </button>
           );
         })}
       </div>
 
-      {/* Strictly Fixed-Size Stationary Crystal Subtitle Ribbon (matches HomeWheel3D — NEVER grows or shrinks!) */}
+      {/* Compact Name-Fitted 8D Crystal Pill (Displays ONLY the active platform name — zero taglines!) */}
       <div
         data-testid="platform-wheel-fixed-pill"
-        className={`pointer-events-none absolute z-30 flex items-center justify-center ${
-          portrait ? 'left-[54px] right-[54px]' : 'left-1/2 -translate-x-1/2 w-[380px] max-w-[calc(100vw-270px)]'
-        }`}
+        className="pointer-events-none absolute left-1/2 -translate-x-1/2 z-30 inline-flex items-center justify-center"
         style={{
-          bottom: variant === 'radio' ? '54px' : '4px',
+          bottom: variant === 'radio' ? '58px' : '10px',
+          maxWidth: portrait ? 'calc(100vw - 120px)' : '280px',
           filter: `drop-shadow(0 6px 14px rgba(0,0,0,0.58)) drop-shadow(0 0 12px ${activeItem.color}66)`,
         }}
       >
         <div
-          className="w-full p-[1.2px] transition-colors duration-300"
+          className="p-[1.3px] transition-colors duration-300"
           style={{
             clipPath:
               'polygon(11px 0%, calc(100% - 11px) 0%, 100% 50%, calc(100% - 11px) 100%, 11px 100%, 0% 50%)',
-            background: `linear-gradient(125deg, rgba(255,255,255,0.92) 0%, ${activeItem.color}cc 32%, rgba(255,255,255,0.45) 55%, ${activeItem.accent2}dd 82%, rgba(255,255,255,0.92) 100%)`,
+            background: `linear-gradient(125deg, rgba(255,255,255,0.94) 0%, ${activeItem.color}cc 32%, rgba(255,255,255,0.48) 55%, ${activeItem.accent2}dd 82%, rgba(255,255,255,0.94) 100%)`,
           }}
         >
           <div
-            className="relative w-full h-[28px] sm:h-[31px] px-3.5 sm:px-5 flex items-center justify-center gap-1.5 sm:gap-2 overflow-hidden transition-colors duration-300"
+            className="relative h-[30px] sm:h-[34px] min-w-[116px] sm:min-w-[138px] px-4 sm:px-6 flex items-center justify-center gap-2 overflow-hidden transition-colors duration-300"
             style={{
               clipPath:
                 'polygon(10px 0%, calc(100% - 10px) 0%, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0% 50%)',
-              background: `linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(15,23,42,0.40) 48%, ${activeItem.color}2b 100%)`,
-              backdropFilter: 'blur(12px) saturate(155%)',
-              WebkitBackdropFilter: 'blur(12px) saturate(155%)',
+              background: `linear-gradient(180deg, rgba(255,255,255,0.24) 0%, rgba(15,23,42,0.42) 48%, ${activeItem.color}30 100%)`,
+              backdropFilter: 'blur(10px) saturate(160%)',
+              WebkitBackdropFilter: 'blur(10px) saturate(160%)',
             }}
           >
             <span
@@ -1150,7 +1173,7 @@ export const PlatformWheel3D: React.FC<PlatformWheel3DProps> = ({
               className="pointer-events-none absolute inset-x-3 top-0 h-[44%]"
               style={{
                 background:
-                  'linear-gradient(180deg, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0) 100%)',
+                  'linear-gradient(180deg, rgba(255,255,255,0.38) 0%, rgba(255,255,255,0) 100%)',
               }}
             />
             <span
@@ -1162,15 +1185,15 @@ export const PlatformWheel3D: React.FC<PlatformWheel3DProps> = ({
               }}
             />
             <span
-              className="relative z-10 font-bold truncate leading-tight text-center text-white"
+              className="relative z-10 font-black uppercase whitespace-nowrap truncate leading-none text-center text-white"
               style={{
-                fontFamily: 'var(--font-sans)',
-                fontSize: portrait ? 10 : Math.max(11, Math.min(13.5, Math.round(orbSize * 0.031))),
-                letterSpacing: '0.04em',
-                textShadow: '0 1.5px 6px rgba(0,0,0,0.9)',
+                fontFamily: 'var(--font-display)',
+                fontSize: portrait ? 12.5 : 15,
+                letterSpacing: '0.09em',
+                textShadow: `0 1.5px 6px rgba(0,0,0,0.92), 0 0 8px ${activeItem.color}66`,
               }}
             >
-              {activeItem.tag}
+              {activeItem.name}
             </span>
             <span
               aria-hidden="true"

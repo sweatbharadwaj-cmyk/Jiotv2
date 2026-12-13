@@ -5,12 +5,15 @@ import {
   ArrowDown,
   Clapperboard,
   Code2,
+  ExternalLink,
   Film,
   Gamepad2,
   Home,
+  Laugh,
   Loader2,
   Mic,
   Music,
+  Newspaper,
   Pause,
   Play,
   Radio,
@@ -21,6 +24,7 @@ import {
   Smartphone,
   Sparkles,
   Trophy,
+  Tv,
   WifiOff,
   X,
 } from 'lucide-react';
@@ -43,6 +47,7 @@ import {
   type RadioStation,
 } from './data/musicHubs';
 import { RADIO_STATIONS } from '../data/stvCatalog';
+import { YOUTUBE_LIVE_RADIO_STATIONS } from '../data/youtubeLiveRadioChannels';
 import {
   filterRadioStations,
   getSubFiltersForCategory,
@@ -71,13 +76,24 @@ import {
 import {
   auth,
   checkGoogleRedirectSignIn,
-  formatGoogleAuthError,
+  getGoogleAuthErrorDetails,
+  getInMemoryGoogleAccessToken,
   signInWithGoogleAccount,
   signOutGoogleAccount,
 } from './lib/firebase';
 import {
+  buildNewTabSignInUrl,
+  type ClassifiedGoogleAuthError,
+} from './lib/googleAuthHelpers';
+import {
+  fetchAuthenticatedCategoryFeed,
+  fetchAuthenticatedChannelUploads,
+  fetchAuthenticatedHomeFeed,
+  fetchAuthenticatedSubscriptions,
+  searchAuthenticatedYouTube,
+} from './lib/youtubeDataFeed';
+import {
   fetchYouTubeLikedVideos,
-  fetchYouTubeSubscriptions,
   type YouTubeSubscriptionItem,
 } from '../services/googleYouTubeAuth';
 import { syncOsMediaSession, syncOsMediaSessionPosition } from './lib/mediaSession';
@@ -100,14 +116,22 @@ function renderHomeCategoryIcon(cat: string) {
   switch (cat) {
     case 'For You':
       return <Sparkles className="w-4 h-4 text-amber-600" />;
+    case 'Music':
+      return <Music className="w-4 h-4 text-pink-600" />;
     case '4K Cinema':
       return <Film className="w-4 h-4 text-sky-600" />;
     case 'Live':
       return <Radio className="w-4 h-4 text-rose-600" />;
+    case 'News':
+      return <Newspaper className="w-4 h-4 text-red-600" />;
     case 'Movies & Trailers':
       return <Clapperboard className="w-4 h-4 text-indigo-600" />;
     case 'Cricket & Sports':
       return <Trophy className="w-4 h-4 text-emerald-600" />;
+    case 'Entertainment':
+      return <Tv className="w-4 h-4 text-fuchsia-600" />;
+    case 'Comedy':
+      return <Laugh className="w-4 h-4 text-orange-600" />;
     case 'Gaming':
       return <Gamepad2 className="w-4 h-4 text-violet-600" />;
     case 'Tech & Mobile':
@@ -128,6 +152,7 @@ function shortHomeCategoryLabel(cat: string): string {
   if (cat === 'Cricket & Sports') return 'Sports';
   if (cat === 'Tech & Mobile') return 'Tech';
   if (cat === 'Science & Space') return 'Space';
+  if (cat === 'Entertainment') return 'Shows';
   return cat;
 }
 
@@ -233,19 +258,24 @@ export default function YtProApp({ onBackHome }: YtProAppProps) {
     readJson<string[]>(STORAGE_KEYS.radioFavs, [])
   );
 
+  const allRadioPool = useMemo(
+    () => [...RADIO_STATIONS, ...YOUTUBE_LIVE_RADIO_STATIONS],
+    []
+  );
+
   const radioSubFilters = useMemo(
-    () => getSubFiltersForCategory(RADIO_STATIONS, radioCategory),
-    [radioCategory]
+    () => getSubFiltersForCategory(allRadioPool, radioCategory),
+    [allRadioPool, radioCategory]
   );
 
   const radioStations = useMemo<RadioStation[]>(
     () =>
-      filterRadioStations(RADIO_STATIONS, {
+      filterRadioStations(allRadioPool, {
         category: radioCategory,
         subFilter: radioSubFilter,
         search: radioSearchQuery,
       }).map(toUnifiedRadioHubStation),
-    [radioCategory, radioSubFilter, radioSearchQuery]
+    [allRadioPool, radioCategory, radioSubFilter, radioSearchQuery]
   );
   const loadingRadio = false;
 
@@ -348,15 +378,28 @@ export default function YtProApp({ onBackHome }: YtProAppProps) {
 
   // Real Firebase Google Auth + YouTube Data API v3 Library State
   const [account, setAccount] = useState<UserAccount | null>(null);
-  const [googleAccessToken, setGoogleAccessToken] = useState<string | null>(null);
+  const [googleAccessToken, setGoogleAccessToken] = useState<string | null>(() =>
+    getInMemoryGoogleAccessToken()
+  );
   const [youtubeSubs, setYoutubeSubs] = useState<YouTubeSubscriptionItem[]>([]);
   const [youtubeLiked, setYoutubeLiked] = useState<VideoItem[]>([]);
+  const [selectedSubChannel, setSelectedSubChannel] = useState<YouTubeSubscriptionItem | null>(null);
+  const [ytLibraryVersion, setYtLibraryVersion] = useState(0);
   const [loadingYtLibrary, setLoadingYtLibrary] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authErrorDetails, setAuthErrorDetails] = useState<ClassifiedGoogleAuthError | null>(null);
   const [cloudSyncing, setCloudSyncing] = useState(false);
   const cloudReadyUidRef = useRef<string | null>(null);
   const lastCloudProgressSyncRef = useRef<Record<string, number>>({});
+  const googleAccessTokenRef = useRef<string | null>(googleAccessToken);
+  googleAccessTokenRef.current = googleAccessToken;
+  const youtubeSubsRef = useRef<YouTubeSubscriptionItem[]>(youtubeSubs);
+  youtubeSubsRef.current = youtubeSubs;
+  const youtubeLikedRef = useRef<VideoItem[]>(youtubeLiked);
+  youtubeLikedRef.current = youtubeLiked;
+  const homeApiNextTokenRef = useRef<string | null>(null);
+  const homeUsingYtApiRef = useRef(false);
 
   const [prefs, setPrefs] = useState<MediaPrefs>(() => ({
     ...DEFAULT_PREFS,
@@ -502,17 +545,21 @@ export default function YtProApp({ onBackHome }: YtProAppProps) {
     if (!googleAccessToken) {
       setYoutubeSubs([]);
       setYoutubeLiked([]);
+      setSelectedSubChannel(null);
       return;
     }
     let cancelled = false;
     setLoadingYtLibrary(true);
     Promise.all([
-      fetchYouTubeSubscriptions(googleAccessToken).catch(() => [] as YouTubeSubscriptionItem[]),
+      fetchAuthenticatedSubscriptions(googleAccessToken, 20).catch(
+        () => [] as YouTubeSubscriptionItem[]
+      ),
       fetchYouTubeLikedVideos(googleAccessToken).catch(() => ({ items: [], nextPageToken: null })),
     ])
       .then(([subs, liked]) => {
         if (cancelled) return;
         setYoutubeSubs(subs);
+        youtubeSubsRef.current = subs;
         const mappedLiked: VideoItem[] = liked.items.map((item) => ({
           id: item.videoId,
           title: item.title,
@@ -530,6 +577,8 @@ export default function YtProApp({ onBackHome }: YtProAppProps) {
           isLive: item.duration === 'LIVE',
         }));
         setYoutubeLiked(mappedLiked);
+        youtubeLikedRef.current = mappedLiked;
+        setYtLibraryVersion((v) => v + 1);
       })
       .finally(() => {
         if (!cancelled) setLoadingYtLibrary(false);
@@ -539,35 +588,40 @@ export default function YtProApp({ onBackHome }: YtProAppProps) {
     };
   }, [googleAccessToken]);
 
-  const handleSignInGoogle = useCallback(async () => {
+  const handleSignInGoogle = useCallback(() => {
+    // CRITICAL: Call signInWithGoogleAccount() synchronously on the click gesture BEFORE any async work
+    const signInPromise = signInWithGoogleAccount();
     setAuthLoading(true);
     setAuthError(null);
-    try {
-      const outcome = await signInWithGoogleAccount();
-      if (outcome.redirecting) {
-        showAppToast('Continuing with Google Sign-In...');
-        return;
-      }
-      setAccount({
-        uid: outcome.uid,
-        name: outcome.name,
-        email: outcome.email,
-        photoURL: outcome.photoURL,
+    setAuthErrorDetails(null);
+
+    void signInPromise
+      .then((outcome) => {
+        setAccount({
+          uid: outcome.uid,
+          name: outcome.name,
+          email: outcome.email,
+          photoURL: outcome.photoURL,
+        });
+        if (outcome.accessToken) {
+          setGoogleAccessToken(outcome.accessToken);
+        }
+        showAppToast(`Welcome, ${outcome.name} · Syncing your YouTube feed`);
+      })
+      .catch((err) => {
+        const details = getGoogleAuthErrorDetails(err);
+        setAuthError(details.message);
+        setAuthErrorDetails(details);
+      })
+      .finally(() => {
+        setAuthLoading(false);
       });
-      if (outcome.accessToken) {
-        setGoogleAccessToken(outcome.accessToken);
-      }
-      showAppToast(`Welcome, ${outcome.name}`);
-    } catch (err) {
-      setAuthError(formatGoogleAuthError(err));
-    } finally {
-      setAuthLoading(false);
-    }
   }, [showAppToast]);
 
   const handleSignOutGoogle = useCallback(async () => {
     setAuthLoading(true);
     setAuthError(null);
+    setAuthErrorDetails(null);
     try {
       cloudReadyUidRef.current = null;
       await signOutGoogleAccount();
@@ -575,6 +629,9 @@ export default function YtProApp({ onBackHome }: YtProAppProps) {
       setGoogleAccessToken(null);
       setYoutubeSubs([]);
       setYoutubeLiked([]);
+      setSelectedSubChannel(null);
+      homeApiNextTokenRef.current = null;
+      homeUsingYtApiRef.current = false;
       showAppToast('Signed out · Guest Mode active');
     } catch {
       setAuthError('Could not sign out right now.');
@@ -648,18 +705,26 @@ export default function YtProApp({ onBackHome }: YtProAppProps) {
   const loadingMoreHomeRef = useRef(false);
   const loadingMoreMusicRef = useRef(false);
 
-  // Fetch Real Live YouTube Feed (Unlimited Dual-Query Pagination + Auto-Hop on Duplicates!)
+  // Fetch Real Live YouTube Feed (Authenticated YouTube Data API v3 when signed in + seamless real Innertube fallback!)
   const fetchHomeFeed = useCallback(
     async (
       category: string,
       queriesKey: string,
-      opts?: { page?: number; seed?: number; refresh?: boolean; append?: boolean; hop?: number }
+      opts?: {
+        page?: number;
+        seed?: number;
+        refresh?: boolean;
+        append?: boolean;
+        hop?: number;
+        channelFilter?: YouTubeSubscriptionItem | null;
+      }
     ) => {
       const page = opts?.page ?? 0;
       const seed = opts?.seed ?? 0;
       const refresh = Boolean(opts?.refresh);
       const append = Boolean(opts?.append);
       const hop = opts?.hop ?? 0;
+      const channelFilter = opts?.channelFilter ?? null;
 
       if (append) {
         if (hop === 0) {
@@ -674,14 +739,85 @@ export default function YtProApp({ onBackHome }: YtProAppProps) {
       }
 
       try {
+        const token = googleAccessTokenRef.current;
+
+        // 1. Authenticated Real YouTube Data API v3 path (Subscriptions + Recommended + Category-Wise)
+        if (token && (!append || (homeUsingYtApiRef.current && homeApiNextTokenRef.current))) {
+          try {
+            if (channelFilter && !append) {
+              const channelVideos = await fetchAuthenticatedChannelUploads(
+                token,
+                channelFilter.channelId,
+                channelFilter.title,
+                24
+              );
+              if (channelVideos.length > 0) {
+                homeApiNextTokenRef.current = null;
+                homeUsingYtApiRef.current = false;
+                homeVideosRef.current = channelVideos;
+                setHomeVideos(channelVideos);
+                setHomePage(0);
+                setHomeHasMore(false);
+                return;
+              }
+            } else if (!channelFilter) {
+              const pageToken = append ? homeApiNextTokenRef.current : null;
+              const apiResult =
+                category === 'For You'
+                  ? await fetchAuthenticatedHomeFeed(
+                      token,
+                      youtubeSubsRef.current,
+                      youtubeLikedRef.current,
+                      pageToken
+                    )
+                  : await fetchAuthenticatedCategoryFeed(token, category, pageToken);
+
+              if (apiResult.items.length > 0) {
+                homeApiNextTokenRef.current = apiResult.nextPageToken;
+                homeUsingYtApiRef.current = true;
+                if (append) {
+                  const nextList = dedupeAppend(homeVideosRef.current, apiResult.items);
+                  homeVideosRef.current = nextList;
+                  setHomeVideos(nextList);
+                  setHomePage(page);
+                } else {
+                  homeVideosRef.current = apiResult.items;
+                  setHomeVideos(apiResult.items);
+                  setHomePage(0);
+                }
+                setHomeHasMore(true);
+                return;
+              }
+            }
+          } catch {
+            // Seamlessly fall back to live server YouTube feed if quota/API disabled or token expired
+            homeApiNextTokenRef.current = null;
+            homeUsingYtApiRef.current = false;
+          }
+        }
+
+        // 2. Live YouTube Innertube Backend Feed (enriched with user's subscribed channels when signed in!)
         const qs = new URLSearchParams();
         qs.set('page', String(page));
         qs.set('seed', String(seed));
         if (refresh) qs.set('refresh', '1');
 
         let url: string;
-        if (category === 'For You') {
-          if (queriesKey) qs.set('queries', queriesKey);
+        if (channelFilter) {
+          qs.set('q', channelFilter.title);
+          url = `/api/youtube/search?${qs.toString()}`;
+        } else if (category === 'For You') {
+          const subTopicBoost = youtubeSubsRef.current
+            .slice(0, 3)
+            .map((s) => s.title)
+            .filter(Boolean);
+          const mergedTopics = [
+            ...subTopicBoost,
+            ...queriesKey.split('|').filter(Boolean),
+          ]
+            .slice(0, 4)
+            .join('|');
+          if (mergedTopics) qs.set('queries', mergedTopics);
           url = `/api/youtube/recommended?${qs.toString()}`;
         } else {
           qs.set('category', category);
@@ -707,6 +843,7 @@ export default function YtProApp({ onBackHome }: YtProAppProps) {
               seed,
               append: true,
               hop: hop + 1,
+              channelFilter,
             });
             return;
           }
@@ -737,8 +874,21 @@ export default function YtProApp({ onBackHome }: YtProAppProps) {
     setHomeSeed(0);
     setHomePage(0);
     setHomeHasMore(true);
-    void fetchHomeFeed(selectedCategory, affinityQueryKey, { page: 0, seed: 0 });
-  }, [selectedCategory, affinityQueryKey, fetchHomeFeed]);
+    homeApiNextTokenRef.current = null;
+    homeUsingYtApiRef.current = false;
+    void fetchHomeFeed(selectedCategory, affinityQueryKey, {
+      page: 0,
+      seed: 0,
+      channelFilter: selectedSubChannel,
+    });
+  }, [
+    selectedCategory,
+    affinityQueryKey,
+    googleAccessToken,
+    ytLibraryVersion,
+    selectedSubChannel,
+    fetchHomeFeed,
+  ]);
 
   // Persistent Live Radio Audio Engine (Web Audio EQ + 8D + Instant Failover)
   const radioPlayer = useLiveRadioPlayer(prefs.volume);
@@ -1927,6 +2077,24 @@ export default function YtProApp({ onBackHome }: YtProAppProps) {
       }
 
       try {
+        const token = googleAccessTokenRef.current;
+        if (token && mode === 'video') {
+          try {
+            const ytRes = await searchAuthenticatedYouTube(token, q, {
+              category: q,
+              liveOnly,
+              maxResults: 20,
+            });
+            if (ytRes.items.length > 0) {
+              setVideoSearchResults(ytRes.items);
+              setVideoSearchHasMore(Boolean(ytRes.nextPageToken));
+              return;
+            }
+          } catch {
+            // Fall through to live server YouTube search
+          }
+        }
+
         const endpoint =
           mode === 'music'
             ? `/api/ytmusic/search?q=${encodeURIComponent(q)}&page=0`
@@ -2070,62 +2238,63 @@ export default function YtProApp({ onBackHome }: YtProAppProps) {
             )}
 
             {/* Visible Real Google Sign-In / Signed-In Account Crystal Button */}
-            {account ? (
-              <button
-                type="button"
-                data-testid="yttv-google-signin-btn"
-                onClick={() => openHub('account')}
-                className="h-9 pl-1.5 pr-3 rounded-full crystal-orb-active text-[#0F172A] flex items-center gap-2 text-xs font-extrabold cursor-pointer shrink-0 active:scale-95"
-                title={`Signed in as ${account.name} (${account.email})`}
-              >
-                {account.photoURL ? (
-                  <img
-                    src={account.photoURL}
-                    alt={account.name}
-                    referrerPolicy="no-referrer"
-                    className="w-6 h-6 rounded-full object-cover border border-white/90"
-                  />
-                ) : (
-                  <span className="w-6 h-6 rounded-full bg-amber-600 text-white flex items-center justify-center text-[11px] font-black">
-                    {account.name.slice(0, 1).toUpperCase()}
-                  </span>
-                )}
-                <span className="max-w-[96px] truncate hidden sm:inline">{account.name}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                data-testid="yttv-google-signin-btn"
-                onClick={() => void handleSignInGoogle()}
-                disabled={authLoading}
-                className="h-9 px-3.5 rounded-full crystal-orb text-[#0F172A] flex items-center gap-2 text-xs font-extrabold cursor-pointer shrink-0 active:scale-95 disabled:opacity-60"
-                title="Sign in with your real Google / YouTube account"
-              >
-                {authLoading ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-700" />
-                ) : (
-                  <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                    <path
-                      fill="#4285F4"
-                      d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.56-5.17 3.56-8.65z"
+            {activeView !== 'radio' &&
+              (account ? (
+                <button
+                  type="button"
+                  data-testid="yttv-google-signin-btn"
+                  onClick={() => openHub('account')}
+                  className="h-9 pl-1.5 pr-3 rounded-full crystal-orb-active text-[#0F172A] flex items-center gap-2 text-xs font-extrabold cursor-pointer shrink-0 active:scale-95"
+                  title={`Signed in as ${account.name} (${account.email})`}
+                >
+                  {account.photoURL ? (
+                    <img
+                      src={account.photoURL}
+                      alt={account.name}
+                      referrerPolicy="no-referrer"
+                      className="w-6 h-6 rounded-full object-cover border border-white/90"
                     />
-                    <path
-                      fill="#34A853"
-                      d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.88-3c-1.07.72-2.45 1.15-4.05 1.15-3.12 0-5.76-2.11-6.7-4.94H1.3v3.09A12 12 0 0 0 12 24z"
-                    />
-                    <path
-                      fill="#FBBC05"
-                      d="M5.3 14.3a7.18 7.18 0 0 1 0-4.6V6.61H1.3a12 12 0 0 0 0 10.78l4-3.09z"
-                    />
-                    <path
-                      fill="#EA4335"
-                      d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.3 6.61l4 3.09c.94-2.83 3.58-4.94 6.7-4.94z"
-                    />
-                  </svg>
-                )}
-                <span>{authLoading ? 'Signing in...' : 'Sign in'}</span>
-              </button>
-            )}
+                  ) : (
+                    <span className="w-6 h-6 rounded-full bg-amber-600 text-white flex items-center justify-center text-[11px] font-black">
+                      {account.name.slice(0, 1).toUpperCase()}
+                    </span>
+                  )}
+                  <span className="max-w-[96px] truncate hidden sm:inline">{account.name}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  data-testid="yttv-google-signin-btn"
+                  onClick={handleSignInGoogle}
+                  disabled={authLoading}
+                  className="h-9 px-3.5 rounded-full crystal-orb text-[#0F172A] flex items-center gap-2 text-xs font-extrabold cursor-pointer shrink-0 active:scale-95 disabled:opacity-60"
+                  title="Sign in with your real Google / YouTube account"
+                >
+                  {authLoading ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-700" />
+                  ) : (
+                    <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        fill="#4285F4"
+                        d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.56-5.17 3.56-8.65z"
+                      />
+                      <path
+                        fill="#34A853"
+                        d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.88-3c-1.07.72-2.45 1.15-4.05 1.15-3.12 0-5.76-2.11-6.7-4.94H1.3v3.09A12 12 0 0 0 12 24z"
+                      />
+                      <path
+                        fill="#FBBC05"
+                        d="M5.3 14.3a7.18 7.18 0 0 1 0-4.6V6.61H1.3a12 12 0 0 0 0 10.78l4-3.09z"
+                      />
+                      <path
+                        fill="#EA4335"
+                        d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.3 6.61l4 3.09c.94-2.83 3.58-4.94 6.7-4.94z"
+                      />
+                    </svg>
+                  )}
+                  <span>{authLoading ? 'Signing in...' : 'Sign in'}</span>
+                </button>
+              ))}
 
             {onBackHome && (
               <button
@@ -2140,6 +2309,54 @@ export default function YtProApp({ onBackHome }: YtProAppProps) {
             )}
           </div>
         </header>
+      )}
+
+      {/* Inline Google Sign-In Recovery Banner (immediate visibility + 1-tap New Tab bypass if popup is blocked) */}
+      {authError && !account && !youDrawerOpen && !isVideoFullscreen && activeView !== 'radio' && (
+        <div
+          data-testid="yttv-auth-error-banner"
+          className="relative z-20 w-full max-w-[1680px] mx-auto px-3 sm:px-5 pb-1.5"
+        >
+          <div className="crystal-glass-strong rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 border border-rose-300/70">
+            <p className="text-xs font-bold text-[#0F172A] leading-snug flex-1 min-w-[200px]">
+              {authError}
+            </p>
+            <div className="flex items-center gap-2 shrink-0">
+              {authErrorDetails?.suggestNewTab && (
+                <a
+                  href={buildNewTabSignInUrl(undefined, 'yttv')}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="h-8 px-3.5 rounded-full crystal-orb-active text-amber-950 text-xs font-extrabold inline-flex items-center gap-1.5 no-underline"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Open in New Tab</span>
+                </a>
+              )}
+              {authErrorDetails?.canRetry !== false && (
+                <button
+                  type="button"
+                  onClick={handleSignInGoogle}
+                  disabled={authLoading}
+                  className="h-8 px-3.5 rounded-full crystal-orb text-[#0F172A] text-xs font-extrabold cursor-pointer"
+                >
+                  Retry Sign-In
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthError(null);
+                  setAuthErrorDetails(null);
+                }}
+                aria-label="Dismiss sign-in message"
+                className="w-7 h-7 rounded-full crystal-orb flex items-center justify-center text-slate-700 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Main Content Canvas — Full-Width Edge-to-Edge Portrait (2-up) & Horizontal/Landscape (4-up) */}
@@ -2171,13 +2388,14 @@ export default function YtProApp({ onBackHome }: YtProAppProps) {
               )}
 
               {VIDEO_CATEGORIES.map((cat) => {
-                const active = selectedCategory === cat && !videoSearchQuery;
+                const active = selectedCategory === cat && !videoSearchQuery && !selectedSubChannel;
                 const isLiveCat = cat === 'Live';
                 return (
                   <button
                     key={cat}
                     type="button"
                     onClick={() => {
+                      setSelectedSubChannel(null);
                       setSelectedCategory(cat);
                       setVideoSearchResults(null);
                       setVideoSearchQuery('');
@@ -2209,6 +2427,54 @@ export default function YtProApp({ onBackHome }: YtProAppProps) {
                 );
               })}
             </div>
+
+            {/* Signed-In Real YouTube Subscribed Channels Bar */}
+            {account && youtubeSubs.length > 0 && !videoSearchQuery && (
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar px-1 pb-0.5">
+                <button
+                  type="button"
+                  onClick={() => setSelectedSubChannel(null)}
+                  className={`h-8 px-3 rounded-full text-[11px] font-extrabold shrink-0 cursor-pointer transition-all ${
+                    !selectedSubChannel
+                      ? 'crystal-orb-active text-amber-950'
+                      : 'crystal-orb text-slate-800'
+                  }`}
+                >
+                  All Subscriptions
+                </button>
+                {youtubeSubs.map((sub) => {
+                  const activeSub = selectedSubChannel?.channelId === sub.channelId;
+                  return (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      onClick={() => setSelectedSubChannel(activeSub ? null : sub)}
+                      className={`h-8 pl-1 pr-3 rounded-full flex items-center gap-1.5 shrink-0 cursor-pointer transition-all ${
+                        activeSub
+                          ? 'crystal-orb-active text-amber-950'
+                          : 'crystal-orb text-[#0F172A]'
+                      }`}
+                    >
+                      {sub.thumbnail ? (
+                        <img
+                          src={sub.thumbnail}
+                          alt={sub.title}
+                          referrerPolicy="no-referrer"
+                          className="w-6 h-6 rounded-full object-cover border border-white/80"
+                        />
+                      ) : (
+                        <span className="w-6 h-6 rounded-full bg-amber-600 text-white text-[10px] font-black flex items-center justify-center">
+                          {sub.title.slice(0, 1).toUpperCase()}
+                        </span>
+                      )}
+                      <span className="text-[11px] font-bold max-w-[110px] truncate">
+                        {sub.title}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             {loadingHome || isSearching ? (
               <div className="grid grid-cols-2 md:grid-cols-3 landscape:grid-cols-4 lg:grid-cols-4 2xl:grid-cols-5 gap-2.5 sm:gap-3.5 landscape:gap-3.5 lg:gap-4">
@@ -2719,8 +2985,9 @@ export default function YtProApp({ onBackHome }: YtProAppProps) {
         }}
         authLoading={authLoading}
         authError={authError}
+        suggestNewTabSignIn={Boolean(authErrorDetails?.suggestNewTab)}
         cloudSyncing={cloudSyncing}
-        onSignInGoogle={() => void handleSignInGoogle()}
+        onSignInGoogle={handleSignInGoogle}
         onSignOutGoogle={() => void handleSignOutGoogle()}
         prefs={prefs}
         onChangePrefs={setPrefs}

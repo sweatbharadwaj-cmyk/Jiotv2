@@ -1,23 +1,23 @@
 import { getApp, getApps, initializeApp } from 'firebase/app';
 import {
   GoogleAuthProvider,
-  browserLocalPersistence,
-  browserSessionPersistence,
   getAuth,
   getRedirectResult,
-  inMemoryPersistence,
-  setPersistence,
   signInWithPopup,
-  signInWithRedirect,
   signOut,
   type UserCredential,
 } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../../firebase-applet-config.json';
 import {
-  signInWithGoogleYouTube,
+  getCachedAccessToken,
+  setCachedAccessToken,
   signOutGoogleYouTube,
 } from '../../services/googleYouTubeAuth';
+import {
+  classifyGoogleAuthError,
+  type ClassifiedGoogleAuthError,
+} from './googleAuthHelpers';
 
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 const firestoreDatabaseId = (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId;
@@ -29,20 +29,6 @@ googleProvider.addScope('https://www.googleapis.com/auth/youtube.readonly');
 googleProvider.addScope('profile');
 googleProvider.addScope('email');
 googleProvider.setCustomParameters({ prompt: 'select_account' });
-
-let persistenceReadyPromise: Promise<void> | null = null;
-
-function ensureAuthPersistence(): Promise<void> {
-  if (!persistenceReadyPromise) {
-    persistenceReadyPromise = setPersistence(auth, browserLocalPersistence)
-      .catch(() => setPersistence(auth, browserSessionPersistence))
-      .catch(() => setPersistence(auth, inMemoryPersistence))
-      .catch(() => undefined);
-  }
-  return persistenceReadyPromise;
-}
-
-void ensureAuthPersistence();
 
 export enum OperationType {
   CREATE = 'create',
@@ -110,8 +96,7 @@ export interface RealGoogleSignInOutcome {
   email: string;
   photoURL?: string;
   accessToken: string | null;
-  source: 'firebase' | 'google-oauth';
-  redirecting?: boolean;
+  source: 'firebase';
 }
 
 export function extractGoogleAccessToken(cred: UserCredential | null): string | null {
@@ -120,17 +105,24 @@ export function extractGoogleAccessToken(cred: UserCredential | null): string | 
   return oauth?.accessToken ?? null;
 }
 
+export function getInMemoryGoogleAccessToken(): string | null {
+  return getCachedAccessToken();
+}
+
 export async function checkGoogleRedirectSignIn(): Promise<RealGoogleSignInOutcome | null> {
   try {
-    await ensureAuthPersistence();
     const res = await getRedirectResult(auth);
     if (!res?.user) return null;
+    const accessToken = extractGoogleAccessToken(res);
+    if (accessToken) {
+      setCachedAccessToken(accessToken);
+    }
     return {
       uid: res.user.uid,
       name: res.user.displayName || 'Google User',
       email: res.user.email || '',
       photoURL: res.user.photoURL || undefined,
-      accessToken: extractGoogleAccessToken(res),
+      accessToken,
       source: 'firebase',
     };
   } catch {
@@ -139,92 +131,38 @@ export async function checkGoogleRedirectSignIn(): Promise<RealGoogleSignInOutco
 }
 
 /**
- * 100% Real Google Account + YouTube Sign-In:
- * 1. Tries Firebase Auth Google OAuth popup (with youtube.readonly scope)
- * 2. If browser blocks popup -> initiates real Google OAuth redirect flow
- * 3. If host domain isn't listed in Firebase Authorized Domains -> falls back to real Google Identity Services OAuth
- * Zero fake or simulated login.
+ * 100% Real Google Account + YouTube Sign-In.
+ * CRITICAL: Calls signInWithPopup synchronously on the click gesture with ZERO
+ * preceding await statements so browsers and mobile Chrome do not block the popup.
+ * Never triggers signInWithRedirect inside embedded preview frames.
  */
-export async function signInWithGoogleAccount(): Promise<RealGoogleSignInOutcome> {
-  await ensureAuthPersistence();
-  try {
-    const cred = await signInWithPopup(auth, googleProvider);
+export function signInWithGoogleAccount(): Promise<RealGoogleSignInOutcome> {
+  const popupPromise = signInWithPopup(auth, googleProvider);
+  return popupPromise.then((cred) => {
+    const accessToken = extractGoogleAccessToken(cred);
+    if (accessToken) {
+      setCachedAccessToken(accessToken);
+    }
     return {
       uid: cred.user.uid,
       name: cred.user.displayName || 'Google User',
       email: cred.user.email || '',
       photoURL: cred.user.photoURL || undefined,
-      accessToken: extractGoogleAccessToken(cred),
+      accessToken,
       source: 'firebase',
     };
-  } catch (err) {
-    const code =
-      typeof err === 'object' && err !== null && 'code' in err
-        ? String((err as { code?: unknown }).code || '')
-        : '';
-
-    if (code === 'auth/popup-blocked') {
-      await signInWithRedirect(auth, googleProvider);
-      return {
-        uid: '',
-        name: '',
-        email: '',
-        accessToken: null,
-        source: 'firebase',
-        redirecting: true,
-      };
-    }
-
-    if (code === 'auth/unauthorized-domain' || code === 'auth/operation-not-supported-in-this-environment') {
-      // Fall back to real Google Identity Services OAuth (official Google Sign-In)
-      const gisRes = await signInWithGoogleYouTube();
-      return {
-        uid: gisRes.profile.uid,
-        name: gisRes.profile.displayName,
-        email: gisRes.profile.email,
-        photoURL: gisRes.profile.photoURL || undefined,
-        accessToken: gisRes.accessToken,
-        source: 'google-oauth',
-      };
-    }
-
-    throw err;
-  }
+  });
 }
 
 export async function signOutGoogleAccount() {
+  setCachedAccessToken(null);
   await Promise.allSettled([signOut(auth), signOutGoogleYouTube()]);
 }
 
-export function formatGoogleAuthError(err: unknown): string {
-  const code =
-    typeof err === 'object' && err !== null && 'code' in err
-      ? String((err as { code?: unknown }).code || '')
-      : '';
-  const msg = err instanceof Error ? err.message : String(err || '');
+export function getGoogleAuthErrorDetails(err: unknown): ClassifiedGoogleAuthError {
+  return classifyGoogleAuthError(err);
+}
 
-  if (code === 'auth/popup-blocked' || msg.includes('popup-blocked')) {
-    return 'Browser blocked the Google Sign-In popup. Redirecting to Google Sign-In or allow popups for this site.';
-  }
-  if (
-    code === 'auth/popup-closed-by-user' ||
-    code === 'auth/cancelled-popup-request' ||
-    msg.includes('popup-closed-by-user')
-  ) {
-    return 'Google Sign-In window closed before finishing. Tap Sign in with Google again to continue.';
-  }
-  if (code === 'auth/unauthorized-domain' || msg.includes('unauthorized-domain')) {
-    const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
-    return `Domain "${host}" needs authorization in Firebase Console -> Authentication -> Authorized domains, or open from the published app URL.`;
-  }
-  if (code === 'auth/operation-not-allowed') {
-    return 'Google Sign-In provider is not enabled yet in Firebase Console -> Authentication -> Sign-in method.';
-  }
-  if (code === 'auth/network-request-failed') {
-    return 'Network error while connecting to Google Sign-In. Check your internet connection and retry.';
-  }
-  if (code) {
-    return `Google Sign-In could not finish (${code}). Please retry in a standard browser tab.`;
-  }
-  return msg || 'Could not complete Google Sign-In right now. Please allow popups and try again.';
+export function formatGoogleAuthError(err: unknown): string {
+  return classifyGoogleAuthError(err).message;
 }

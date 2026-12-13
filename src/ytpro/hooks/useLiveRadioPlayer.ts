@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Hls from 'hls.js';
 import type { RadioStation } from '../data/musicHubs';
-import { isHlsStreamUrl, resolvePlayableAudioUrl } from '../../utils/radioCatalogLogic';
+import {
+  isHlsStreamUrl,
+  isYouTubeRadioStream,
+  resolvePlayableAudioUrl,
+} from '../../utils/radioCatalogLogic';
+import { HiddenYouTubeRadioBridge } from '../../utils/ytRadioBridge';
 import {
   getAcousticPreset,
   playAcousticModeEngagePulse,
@@ -22,6 +27,7 @@ export interface LiveRadioController {
 
 /**
  * Unified Audio-Only Radio Engine for YT Pro & S.TV+ Radio Hub:
+ * - Plays YouTube Live Bhakti/Music/News/Regional channels (`yt-radio://`) strictly as pure audio-only.
  * - Plays HLS (.m3u8) streams (All India Radio, GitHub Music TV, TV News Audio, Sports)
  *   via a strictly detached/hidden <video> element + HLS.js (ZERO video ever displayed!).
  * - Plays direct/proxied MP3/AAC streams (India FM & World Famous) with instant failover.
@@ -37,6 +43,7 @@ export function useLiveRadioPlayer(volume: number): LiveRadioController {
 
   // Hidden off-DOM <video> element lets Chrome/MSE decode H.264+AAC TV .m3u8 streams as PURE AUDIO ONLY
   const mediaRef = useRef<HTMLVideoElement | null>(null);
+  const ytBridgeRef = useRef<HiddenYouTubeRadioBridge | null>(null);
   const hlsRef = useRef<Hls | null>(null);
   const activeStationRef = useRef<RadioStation | null>(null);
   const stationListRef = useRef<RadioStation[]>([]);
@@ -180,6 +187,7 @@ export function useLiveRadioPlayer(volume: number): LiveRadioController {
     playTokenRef.current += 1;
     clearStallTimer();
     destroyHls();
+    ytBridgeRef.current?.stop();
     const el = mediaRef.current;
     if (el) {
       try {
@@ -197,6 +205,58 @@ export function useLiveRadioPlayer(volume: number): LiveRadioController {
 
   const loadAndStartUrl = useCallback(
     (rawUrl: string, token: number, forceProxy: boolean) => {
+      clearStallTimer();
+      destroyHls();
+
+      // YouTube Live Audio-Only Radio channel (`yt-radio://live?q=...`)
+      if (isYouTubeRadioStream(rawUrl)) {
+        if (mediaRef.current) {
+          try {
+            mediaRef.current.pause();
+            mediaRef.current.removeAttribute('src');
+            mediaRef.current.load();
+          } catch {
+            // ignore
+          }
+        }
+        if (!ytBridgeRef.current) {
+          ytBridgeRef.current = new HiddenYouTubeRadioBridge();
+        }
+        ytBridgeRef.current.setVolume(volumeRef.current);
+        setIsBuffering(true);
+        setStatusMessage('Connecting YouTube Live Audio...');
+        void ytBridgeRef.current.playStream(rawUrl, {
+          onBuffering: () => {
+            if (playTokenRef.current !== token) return;
+            setIsBuffering(true);
+          },
+          onPlaying: () => {
+            if (playTokenRef.current !== token) return;
+            clearStallTimer();
+            setIsBuffering(false);
+            setIsPlaying(true);
+            setStatusMessage(null);
+          },
+          onError: () => {
+            if (playTokenRef.current !== token) return;
+            const st = activeStationRef.current;
+            if (!triedBackupRef.current && st?.backupStreamUrl && st.backupStreamUrl !== rawUrl) {
+              triedBackupRef.current = true;
+              setStatusMessage('Switching to backup radio mirror...');
+              loadAndStartUrl(st.backupStreamUrl, token, Boolean(st.needsProxy));
+              return;
+            }
+            setIsBuffering(false);
+            setIsPlaying(false);
+            setStatusMessage('Live stream busy · Tap another channel');
+          },
+        });
+        return;
+      }
+
+      // Stop YouTube Live audio bridge when switching to HLS / FM radio stream
+      ytBridgeRef.current?.stop();
+
       let el = mediaRef.current;
       if (!el) {
         el = document.createElement('video');
@@ -207,8 +267,6 @@ export function useLiveRadioPlayer(volume: number): LiveRadioController {
         mediaRef.current = el;
       }
 
-      clearStallTimer();
-      destroyHls();
       setIsBuffering(true);
 
       const isHls = isHlsStreamUrl(rawUrl);
@@ -403,12 +461,16 @@ export function useLiveRadioPlayer(volume: number): LiveRadioController {
     const st = activeStationRef.current;
     if (!st) return;
 
-    if (isPlaying && el) {
+    if (isPlaying) {
       clearStallTimer();
-      try {
-        el.pause();
-      } catch {
-        // Ignore
+      if (isYouTubeRadioStream(st.streamUrl)) {
+        ytBridgeRef.current?.pause();
+      } else if (el) {
+        try {
+          el.pause();
+        } catch {
+          // Ignore
+        }
       }
       setIsPlaying(false);
       setIsBuffering(false);
@@ -432,12 +494,15 @@ export function useLiveRadioPlayer(volume: number): LiveRadioController {
     if (el) {
       el.volume = Math.max(0, Math.min(1, volume / 100));
     }
+    ytBridgeRef.current?.setVolume(volume);
   }, [volume]);
 
   useEffect(() => {
     return () => {
       clearStallTimer();
       destroyHls();
+      ytBridgeRef.current?.destroy();
+      ytBridgeRef.current = null;
       if (mediaRef.current) {
         try {
           mediaRef.current.pause();

@@ -38,7 +38,6 @@ import {
   ONLINE_MUSIC_APPS,
   OTT_PLATFORMS,
   RADIO_STATIONS,
-  RadioCategory,
   RadioStation,
   stationToMusicHubItem,
   YOUTUBE_VIDEOS,
@@ -49,13 +48,15 @@ import { LiveStreamPlayer } from './LiveStreamPlayer';
 import { PlayerDisplayMode } from './CustomYouTubePlayer';
 import { GoogleSignInButton } from './GoogleSignInButton';
 import { PlatformBrandMedallion, PlatformWheel3D } from './PlatformWheel3D';
-import { NativeMusicAppView, NativeOttAppView } from './NativePlatformHub';
+import { NativeMusicAppView } from './NativePlatformHub';
 import { RadioHubView } from '../ytpro/components/RadioHubView';
+import type { RadioCategoryId } from '../ytpro/data/musicHubs';
 import type { AcousticPresetId } from '../ytpro/lib/audioFxEngine';
 import {
   RADIO_CATEGORY_TABS,
   filterRadioStations,
   getSubFiltersForCategory,
+  matchesRadioCategory,
   toUnifiedRadioHubStation,
 } from '../utils/radioCatalogLogic';
 import {
@@ -299,10 +300,9 @@ export const HubModesView: React.FC<HubModesViewProps> = ({
   const [ottGroupFilter, setOttGroupFilter] = useState<'famous' | 'world' | 'all'>('all');
   const [ottWheelIdx, setOttWheelIdx] = useState(0);
   const [ottMenuOpen, setOttMenuOpen] = useState(false);
-  const [activeOttApp, setActiveOttApp] = useState<HubAppItem | null>(null);
 
   // RADIO & AUDIO-ONLY HUB (Unified YouTube-Pro Cosmic Radio + Optional 360° 3D Wheel)
-  const [radioCategory, setRadioCategory] = useState<RadioCategory | 'All'>('All');
+  const [radioCategory, setRadioCategory] = useState<RadioCategoryId>('All');
   const [radioSubFilter, setRadioSubFilter] = useState<string>('All');
   const [radioViewMode, setRadioViewMode] = useState<'studio' | 'wheel'>('studio');
   const [radioEqPreset, setRadioEqPreset] = useState<AcousticPresetId>('Studio');
@@ -322,7 +322,6 @@ export const HubModesView: React.FC<HubModesViewProps> = ({
 
   // Reset open sub-platform views & corner drawers cleanly when switching top-level hub modes
   useEffect(() => {
-    setActiveOttApp(null);
     setActiveMusicApp(null);
     setOttMenuOpen(false);
     setMusicMenuOpen(false);
@@ -1509,7 +1508,9 @@ export const HubModesView: React.FC<HubModesViewProps> = ({
     const categorySubFiltersMap: Record<string, string[]> = { All: ['All'] };
     for (const tab of RADIO_CATEGORY_TABS) {
       if (tab.id !== 'All') {
-        categoryCounts[tab.id] = stationPool.filter((s) => s.language === tab.id).length;
+        categoryCounts[tab.id] = stationPool.filter((s) =>
+          matchesRadioCategory(s, tab.id)
+        ).length;
         categorySubFiltersMap[tab.id] = getSubFiltersForCategory(stationPool, tab.id);
       }
     }
@@ -2666,18 +2667,7 @@ export const HubModesView: React.FC<HubModesViewProps> = ({
     );
   }
 
-  // ========================== 6. S.OTT+ (FAMOUS INDIA FIRST · WORLD SEPARATE · ZERO CLUTTER · CORNER SETTINGS) ==========================
-  if (activeOttApp) {
-    return (
-      <NativeOttAppView
-        app={activeOttApp}
-        onBackToWheel={() => setActiveOttApp(null)}
-        onBackHome={onBackHome}
-        onToast={onToast}
-      />
-    );
-  }
-
+  // ========================== 6. S.OTT+ (DIRECT OFFICIAL WEBSITE LAUNCH · REAL LOGOS · ZERO FAKE HUB) ==========================
   const filteredOtt = OTT_PLATFORMS.filter((item) => {
     const okGroup =
       ottGroupFilter === 'all' ||
@@ -2721,18 +2711,18 @@ export const HubModesView: React.FC<HubModesViewProps> = ({
               </button>
             </div>
 
-            {/* Full-Viewport 360° OTT Wheel */}
+            {/* Full-Viewport 360° OTT Wheel — Clicking center orb directly opens official OTT website */}
             <PlatformWheel3D
               items={filteredOtt}
               variant="ott"
               selectedIndex={safeOttIdx}
               onSelect={setOttWheelIdx}
               onLaunch={(app) => {
-                setActiveOttApp(app);
-                onToast(`${app.name} Desktop Web ready`);
+                onToast(`Opening ${app.name}`);
               }}
               portrait={portrait}
               disabled={ottMenuOpen}
+              directLinkOnCenter={true}
             />
           </div>
 
@@ -2774,14 +2764,13 @@ export const HubModesView: React.FC<HubModesViewProps> = ({
           <div className="flex-1 overflow-y-auto px-3 pb-4 no-scrollbar">
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
               {filteredOtt.map((app) => (
-                <button
+                <a
                   key={app.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveOttApp(app);
-                    onToast(`${app.name} Cinema ready`);
-                  }}
-                  className="crystal-poly-btn rounded-[24px] p-3.5 flex flex-col items-center text-center gap-2.5 group cursor-pointer"
+                  href={app.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => onToast(`Opening ${app.name}`)}
+                  className="crystal-poly-btn rounded-[24px] p-3.5 flex flex-col items-center text-center gap-2.5 group cursor-pointer no-underline text-white"
                   style={{
                     background: `linear-gradient(145deg, ${app.color}cc, rgba(24,22,68,0.82))`,
                   }}
@@ -2789,11 +2778,8 @@ export const HubModesView: React.FC<HubModesViewProps> = ({
                   <PlatformBrandMedallion item={app} size={64} variant="ott" />
                   <div className="w-full">
                     <div className="text-sm font-black truncate">{app.name}</div>
-                    <div className="text-[10.5px] font-semibold text-white/85 truncate mt-0.5">
-                      {app.tag}
-                    </div>
                   </div>
-                </button>
+                </a>
               ))}
             </div>
           </div>

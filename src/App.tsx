@@ -11,8 +11,10 @@ import {
   YOUTUBE_VIDEOS,
   YouTubeVideoItem,
 } from './data/stvCatalog';
+import { YOUTUBE_LIVE_RADIO_STATIONS } from './data/youtubeLiveRadioChannels';
 import { TopWidgetsBar, WidgetPrefs } from './components/TopWidgetsBar';
 import { HomeWheel3D } from './components/HomeWheel3D';
+import { CrystalStarGlints } from './components/CrystalStarGlints';
 import { LiveTvModeView } from './components/LiveTvModeView';
 import { HubModesView } from './components/HubModesView';
 import { CrystalSettingsDrawer, ExtendedSettings } from './components/CrystalSettingsDrawer';
@@ -147,7 +149,13 @@ const LuxuryMenuCommandIcon: React.FC<{ size?: number }> = ({ size = 21 }) => (
 
 export function App() {
   const [prefs, setPrefs] = useState<SavedPrefs>(loadPrefs);
-  const [mode, setMode] = useState<AppMode>('HOME');
+  const [mode, setMode] = useState<AppMode>(() => {
+    if (typeof window !== 'undefined') {
+      const m = new URLSearchParams(window.location.search).get('mode')?.toUpperCase();
+      if (m === 'YTTV') return 'YTTV';
+    }
+    return 'HOME';
+  });
   const [selectedTileIdx, setSelectedTileIdx] = useState(4);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [voiceOpen, setVoiceOpen] = useState(false);
@@ -194,9 +202,13 @@ export function App() {
 
   const showToast = useCallback((msg: string) => setToast(msg), []);
 
-  // Merge Curated + Custom M3U + Live GitHub iptv-org Music & News channels (deduplicated)
+  // Merge Curated + YouTube Live Radio + Custom M3U + Live GitHub iptv-org Music & News channels (deduplicated)
   const allRadioStations = useMemo(() => {
-    const merged: RadioStation[] = [...customM3uStations, ...RADIO_STATIONS];
+    const merged: RadioStation[] = [
+      ...customM3uStations,
+      ...RADIO_STATIONS,
+      ...YOUTUBE_LIVE_RADIO_STATIONS,
+    ];
     const seen = new Set(
       merged.map((s) => s.name.toLowerCase().replace(/[^a-z0-9]/g, ''))
     );
@@ -322,18 +334,22 @@ export function App() {
     return () => unsub();
   }, []);
 
-  const handleGoogleSignIn = async () => {
+  const handleGoogleSignIn = () => {
+    const signInPromise = signInWithGoogleYouTube();
     setIsSigningIn(true);
-    try {
-      const res = await signInWithGoogleYouTube();
-      setGoogleUser(res.profile);
-      setGoogleToken(res.accessToken);
-      showToast(`Signed in as ${res.profile.displayName}`);
-    } catch {
-      showToast('Google sign-in cancelled or popup blocked');
-    } finally {
-      setIsSigningIn(false);
-    }
+    signInPromise
+      .then((res) => {
+        setGoogleUser(res.profile);
+        setGoogleToken(res.accessToken);
+        showToast(`Signed in as ${res.profile.displayName}`);
+      })
+      .catch((err) => {
+        const msg = err instanceof Error ? err.message : '';
+        showToast(msg || 'Google sign-in cancelled or popup blocked');
+      })
+      .finally(() => {
+        setIsSigningIn(false);
+      });
   };
 
   const handleGoogleSignOut = async () => {
@@ -665,7 +681,7 @@ export function App() {
             }}
             className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex items-end justify-between"
           >
-            {/* LEFT CORNER: 100% Pure Circular Round Crystal Command Menu Orb */}
+            {/* LEFT CORNER: 100% Pure Circular 3D Optical Glass Command Menu Orb + Sparkling Diamond Star Glints */}
             <button
               type="button"
               data-testid="home-menu-btn"
@@ -676,13 +692,14 @@ export function App() {
               aria-label="Open Menu & Settings"
               style={{
                 background:
-                  'linear-gradient(145deg, rgba(15,23,42,0.68) 0%, rgba(30,41,59,0.56) 52%, rgba(88,28,135,0.62) 100%)',
-                borderColor: 'rgba(224, 242, 254, 0.90)',
-                boxShadow: `0 12px 28px -6px rgba(0,0,0,0.55), 0 0 22px -4px ${centeredTile.c1}aa, inset 0 2px 3px rgba(255,255,255,0.92), inset 0 -2px 5px rgba(0,0,0,0.42)`,
+                  'linear-gradient(155deg, rgba(255,255,255,0.28) 0%, rgba(30,41,59,0.26) 52%, rgba(255,255,255,0.18) 100%)',
+                borderColor: 'rgba(255, 255, 255, 0.94)',
+                boxShadow: `0 12px 28px -6px rgba(0,0,0,0.48), 0 0 22px -4px ${centeredTile.c1}aa, inset 0 2.5px 4px rgba(255,255,255,0.96), inset 0 -2.5px 5px rgba(255,255,255,0.28)`,
               }}
-              className="pointer-events-auto crystal-orb relative w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center text-white hover:scale-105 active:scale-95 cursor-pointer transition-all"
+              className="pointer-events-auto crystal-orb relative w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center text-white hover:scale-105 active:scale-95 cursor-pointer transition-all !overflow-visible"
             >
-              <LuxuryMenuCommandIcon size={20} />
+              <CrystalStarGlints variant="mini" accent={centeredTile.c1} accent2="#fde047" />
+              <LuxuryMenuCommandIcon size={21} />
             </button>
 
             {/* RIGHT CORNER: Music Mini Controls (Prev · Play/Pause · Next) */}
@@ -740,8 +757,9 @@ export function App() {
                       ? '0 10px 26px -6px rgba(0,0,0,0.48), 0 0 28px 2px rgba(236,72,153,0.94), inset 0 2px 3px rgba(255,255,255,0.98)'
                       : '0 8px 22px -6px rgba(0,0,0,0.42), 0 0 20px -2px rgba(236,72,153,0.74), inset 0 1.5px 2.5px rgba(255,255,255,0.96)',
                   }}
-                  className="crystal-orb relative w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center text-white active:scale-90 cursor-pointer"
+                  className="crystal-orb relative w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center text-white active:scale-90 cursor-pointer !overflow-visible"
                 >
+                  <CrystalStarGlints variant="mini" accent="#f472b6" accent2="#fde047" />
                   {isHeroPlaying && (
                     <span
                       aria-hidden="true"
