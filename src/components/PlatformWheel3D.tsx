@@ -826,7 +826,7 @@ export const PlatformWheel3D: React.FC<PlatformWheel3DProps> = ({
     );
   }
 
-  const metrics = computeWheelMetrics(stage.w, stage.h, portrait, variant === 'radio' ? 98 : portrait ? 44 : 48);
+  const metrics = computeWheelMetrics(stage.w, stage.h, portrait, variant === 'radio' ? 104 : portrait ? 52 : 60);
   const { orbSize, itemW, itemH, iconSize, wheelOffsetY, perCardPx, localPerspectivePx } = metrics;
 
   const handlePointerDown = (e: React.PointerEvent) => {
@@ -1140,67 +1140,81 @@ export const PlatformWheel3D: React.FC<PlatformWheel3DProps> = ({
         })}
       </div>
 
-      {/* Compact Name-Fitted 8D Crystal Pill (Displays ONLY the active platform name — zero taglines!) */}
+      {/* Enlarged, Lowered, Transparent Polished Hexagonal Crystal Badge (Exact Chamfered Shape, Menu-Button Glass Polish, ZERO Blur) */}
       <div
         data-testid="platform-wheel-fixed-pill"
         className="pointer-events-none absolute left-1/2 -translate-x-1/2 z-30 inline-flex items-center justify-center"
         style={{
-          bottom: variant === 'radio' ? '58px' : '10px',
-          maxWidth: portrait ? 'calc(100vw - 120px)' : '280px',
-          filter: `drop-shadow(0 6px 14px rgba(0,0,0,0.58)) drop-shadow(0 0 12px ${activeItem.color}66)`,
+          bottom: variant === 'radio' ? '56px' : portrait || stage.w < 540 ? '56px' : '4px',
+          maxWidth: portrait || stage.w < 540 ? 'calc(100vw - 32px)' : '380px',
+          filter: `drop-shadow(0 10px 22px rgba(0,0,0,0.48)) drop-shadow(0 0 18px ${activeItem.color}88)`,
         }}
       >
-        <div
-          className="p-[1.3px] transition-colors duration-300"
-          style={{
-            clipPath:
-              'polygon(11px 0%, calc(100% - 11px) 0%, 100% 50%, calc(100% - 11px) 100%, 11px 100%, 0% 50%)',
-            background: `linear-gradient(125deg, rgba(255,255,255,0.94) 0%, ${activeItem.color}cc 32%, rgba(255,255,255,0.48) 55%, ${activeItem.accent2}dd 82%, rgba(255,255,255,0.94) 100%)`,
-          }}
-        >
+        <div className="relative inline-flex items-center justify-center">
+          <CrystalStarGlints variant="pill" accent={activeItem.color} accent2="#fde047" />
+
           <div
-            className="relative h-[30px] sm:h-[34px] min-w-[116px] sm:min-w-[138px] px-4 sm:px-6 flex items-center justify-center gap-2 overflow-hidden transition-colors duration-300"
+            data-testid="platform-wheel-pill-surface"
+            className="relative h-[42px] sm:h-[50px] min-w-[184px] sm:min-w-[232px] px-7 sm:px-11 flex items-center justify-center gap-2.5 sm:gap-3 overflow-hidden transition-colors duration-300"
             style={{
               clipPath:
-                'polygon(10px 0%, calc(100% - 10px) 0%, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0% 50%)',
-              background: `linear-gradient(180deg, rgba(255,255,255,0.24) 0%, rgba(15,23,42,0.42) 48%, ${activeItem.color}30 100%)`,
-              backdropFilter: 'blur(10px) saturate(160%)',
-              WebkitBackdropFilter: 'blur(10px) saturate(160%)',
+                'polygon(14px 0%, calc(100% - 14px) 0%, 100% 50%, calc(100% - 14px) 100%, 14px 100%, 0% 50%)',
+              background:
+                'linear-gradient(160deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.02) 42%, rgba(255,255,255,0) 64%, rgba(255,255,255,0.15) 100%)',
+              backdropFilter: 'none',
+              WebkitBackdropFilter: 'none',
             }}
           >
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-3 top-0 h-[44%]"
+              className="pointer-events-none absolute inset-x-4 top-[1.5px] h-[44%]"
               style={{
                 background:
-                  'linear-gradient(180deg, rgba(255,255,255,0.38) 0%, rgba(255,255,255,0) 100%)',
+                  'linear-gradient(180deg, rgba(255,255,255,0.46) 0%, rgba(255,255,255,0.10) 56%, rgba(255,255,255,0) 100%)',
               }}
             />
             <span
               aria-hidden="true"
-              className="relative z-10 w-[5px] h-[5px] rotate-45 shrink-0"
+              className="pointer-events-none absolute inset-x-5 bottom-[1px] h-[2px]"
+              style={{
+                background:
+                  'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.92) 50%, rgba(255,255,255,0) 100%)',
+              }}
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0"
+              style={{
+                clipPath:
+                  'polygon(evenodd, 14px 0%, calc(100% - 14px) 0%, 100% 50%, calc(100% - 14px) 100%, 14px 100%, 0% 50%, 14px 0%, 14.9px 1.8px, calc(100% - 14.9px) 1.8px, calc(100% - 2.3px) 50%, calc(100% - 14.9px) calc(100% - 1.8px), 14.9px calc(100% - 1.8px), 2.3px 50%, 14.9px 1.8px)',
+                background: `linear-gradient(135deg, rgba(255,255,255,0.98) 0%, ${activeItem.color}e6 28%, rgba(255,255,255,0.88) 52%, ${activeItem.accent2}ee 78%, rgba(255,255,255,0.98) 100%)`,
+              }}
+            />
+            <span
+              aria-hidden="true"
+              className="relative z-10 w-[6px] h-[6px] sm:w-[7px] sm:h-[7px] rotate-45 shrink-0"
               style={{
                 background: `linear-gradient(135deg, #ffffff, ${activeItem.color})`,
-                boxShadow: `0 0 8px ${activeItem.color}`,
+                boxShadow: `0 0 10px ${activeItem.color}`,
               }}
             />
             <span
               className="relative z-10 font-black uppercase whitespace-nowrap truncate leading-none text-center text-white"
               style={{
                 fontFamily: 'var(--font-display)',
-                fontSize: portrait ? 12.5 : 15,
-                letterSpacing: '0.09em',
-                textShadow: `0 1.5px 6px rgba(0,0,0,0.92), 0 0 8px ${activeItem.color}66`,
+                fontSize: portrait ? 16 : 21,
+                letterSpacing: '0.10em',
+                textShadow: `0 2px 7px rgba(0,0,0,0.94), 0 0 10px ${activeItem.color}77`,
               }}
             >
               {activeItem.name}
             </span>
             <span
               aria-hidden="true"
-              className="relative z-10 w-[5px] h-[5px] rotate-45 shrink-0"
+              className="relative z-10 w-[6px] h-[6px] sm:w-[7px] sm:h-[7px] rotate-45 shrink-0"
               style={{
                 background: `linear-gradient(135deg, #ffffff, ${activeItem.accent2})`,
-                boxShadow: `0 0 8px ${activeItem.accent2}`,
+                boxShadow: `0 0 10px ${activeItem.accent2}`,
               }}
             />
           </div>

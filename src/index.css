@@ -98,8 +98,6 @@
     rgba(255, 255, 255, 0.10) 88%,
     rgba(255, 255, 255, 0.30) 100%
   );
-  backdrop-filter: blur(2px) saturate(135%) brightness(1.04);
-  -webkit-backdrop-filter: blur(2px) saturate(135%) brightness(1.04);
   border: 1.5px solid rgba(255, 255, 255, 0.86);
   box-shadow:
     0 18px 36px -12px rgba(0, 0, 0, 0.44),
@@ -120,8 +118,6 @@
     rgba(255, 255, 255, 0.12) 86%,
     rgba(255, 255, 255, 0.36) 100%
   );
-  backdrop-filter: blur(2px) saturate(140%) brightness(1.05);
-  -webkit-backdrop-filter: blur(2px) saturate(140%) brightness(1.05);
   border: 2px solid transparent;
   background-clip: padding-box;
   box-shadow:
@@ -153,6 +149,20 @@
   inset: -1.4px;
   border-radius: 9999px;
   padding: 1.4px;
+  pointer-events: none;
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+/* 100% Transparent Crystal Pill Outline Ring (ZERO interior fill or blur) */
+.neon-pill-rim {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  padding: 1.8px;
   pointer-events: none;
   -webkit-mask:
     linear-gradient(#fff 0 0) content-box,
