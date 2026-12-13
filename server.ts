@@ -2501,27 +2501,66 @@ async function startServer() {
     return { ok: true, url: parsed };
   }
 
+  const SAFE_IPTV_USER_AGENTS: Record<string, string> = {
+    tivimate: 'TiviMate/5.1.0 (Linux; Android 13) ExoPlayerLib/2.19.1',
+    implayer: 'iMPlayer/3.6 (Android TV; Linux) ExoPlayerLib/2.19.1',
+    smarters: 'IPTVSmartersPro/4.0 (Android; Mobile)',
+    vlc: 'VLC/3.0.20 LibVLC/3.0.20',
+    chrome: BROWSER_UA,
+  };
+
+  function resolveSafeStreamUserAgent(rawUa?: string): { header: string; presetKey: string } {
+    const val = (rawUa || '').trim().toLowerCase();
+    if (val.includes('implayer')) return { header: SAFE_IPTV_USER_AGENTS.implayer, presetKey: 'implayer' };
+    if (val.includes('smarter')) return { header: SAFE_IPTV_USER_AGENTS.smarters, presetKey: 'smarters' };
+    if (val.includes('tivimate')) return { header: SAFE_IPTV_USER_AGENTS.tivimate, presetKey: 'tivimate' };
+    if (val.includes('chrome') || val.includes('mozilla')) return { header: SAFE_IPTV_USER_AGENTS.chrome, presetKey: 'chrome' };
+    return { header: SAFE_IPTV_USER_AGENTS.vlc, presetKey: 'vlc' };
+  }
+
   async function fetchRadioUpstreamWithSafeRedirects(
     rawUrl: string,
     signal: AbortSignal,
-    acceptHeader: string
+    acceptHeader: string,
+    extraHeaders?: Record<string, string>,
+    uaHeader?: string
   ): Promise<
     | { ok: true; response: globalThis.Response; finalUrl: string }
     | { ok: false; status: number; error: string }
   > {
     let currentRaw = rawUrl;
-    for (let hop = 0; hop <= 3; hop++) {
+    for (let hop = 0; hop <= 6; hop++) {
       const check = await validateRadioUpstreamUrl(currentRaw);
       if (!check.ok) return check;
-      const response = await fetch(check.url.toString(), {
+      const activeUa = uaHeader || SAFE_IPTV_USER_AGENTS.vlc;
+      let response = await fetch(check.url.toString(), {
         signal,
         redirect: 'manual',
         headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+          'User-Agent': activeUa,
           Accept: acceptHeader,
-          'Icy-MetaData': '0',
+          ...(extraHeaders || {}),
         },
       });
+      if (
+        (response.status === 401 || response.status === 403 || response.status === 406) &&
+        activeUa !== SAFE_IPTV_USER_AGENTS.chrome
+      ) {
+        try {
+          await response.body?.cancel();
+        } catch {
+          // ignore
+        }
+        response = await fetch(check.url.toString(), {
+          signal,
+          redirect: 'manual',
+          headers: {
+            'User-Agent': SAFE_IPTV_USER_AGENTS.chrome,
+            Accept: acceptHeader,
+            ...(extraHeaders || {}),
+          },
+        });
+      }
       if (response.status >= 300 && response.status < 400) {
         const loc = response.headers.get('location');
         if (!loc) {
@@ -2539,39 +2578,103 @@ async function startServer() {
     return { ok: false, status: 502, error: 'Too many redirects' };
   }
 
-  function rewriteHlsManifestForAudioProxy(manifestText: string, baseUrl: string): string {
-    const toProxyEndpoint = (resolvedUrl: string): string => {
+  // Zero-Zombie Active Stream Slot Manager: when a client zaps from Channel #1 -> Channel #2,
+  // immediately kill all older upstream sockets for that client session (prevents 1-connection Xtream lockout!)
+  type ActiveZapHandle = { zap: number; abort: () => void };
+  const activeClientZapStreams = new Map<string, Set<ActiveZapHandle>>();
+
+  function parseZapParams(req: express.Request): { sid: string; zap: number } {
+    const rawSid = typeof req.query.sid === 'string' ? req.query.sid.trim() : '';
+    const sid = /^[a-zA-Z0-9_-]{4,36}$/.test(rawSid) ? rawSid : '';
+    const zapNum = Number(req.query.zap);
+    const zap = Number.isFinite(zapNum) && zapNum > 0 ? Math.floor(zapNum) : 0;
+    return { sid, zap };
+  }
+
+  function registerZapHandle(sid: string, zap: number, abortFn: () => void): () => void {
+    if (!sid || !zap) return () => {};
+    let bucket = activeClientZapStreams.get(sid);
+    if (!bucket) {
+      bucket = new Set();
+      activeClientZapStreams.set(sid, bucket);
+    }
+    // Kill any older zap connections for this client 0ms before opening the new channel
+    for (const existing of Array.from(bucket)) {
+      if (existing.zap < zap) {
+        bucket.delete(existing);
+        try {
+          existing.abort();
+        } catch {
+          // ignore
+        }
+      }
+    }
+    const handle: ActiveZapHandle = { zap, abort: abortFn };
+    bucket.add(handle);
+    return () => {
+      const cur = activeClientZapStreams.get(sid);
+      if (cur) {
+        cur.delete(handle);
+        if (cur.size === 0) activeClientZapStreams.delete(sid);
+      }
+    };
+  }
+
+  function rewriteHlsManifestForAudioProxy(
+    manifestText: string,
+    baseUrl: string,
+    uaPreset?: string,
+    sid?: string,
+    zap?: number
+  ): string {
+    const uaSuffix = uaPreset ? `&ua=${encodeURIComponent(uaPreset)}` : '';
+    const zapSuffix = sid && zap ? `&sid=${encodeURIComponent(sid)}&zap=${zap}` : '';
+
+    const toProxyEndpoint = (resolvedUrl: string, forcePlaylist: boolean): string => {
       try {
         const u = new URL(resolvedUrl);
         if (u.protocol !== 'http:' && u.protocol !== 'https:') return '';
       } catch {
         return '';
       }
-      const isNestedPlaylist = /\.m3u8(?:$|\?)/i.test(resolvedUrl);
+      const isNestedPlaylist =
+        forcePlaylist ||
+        /\.m3u8?(?:$|\?)/i.test(resolvedUrl) ||
+        /\/playlist(?:$|\?)/i.test(resolvedUrl);
       const route = isNestedPlaylist ? '/api/radio/hls' : '/api/radio/stream';
-      return `${route}?url=${encodeURIComponent(resolvedUrl)}`;
+      return `${route}?url=${encodeURIComponent(resolvedUrl)}${uaSuffix}${zapSuffix}`;
     };
 
     const lines = manifestText.split(/\r?\n/);
+    let nextLineIsVariantPlaylist = false;
+
     return lines
       .map((rawLine) => {
         const line = rawLine.trim();
         if (!line) return rawLine;
         if (line.startsWith('#')) {
+          if (line.startsWith('#EXT-X-STREAM-INF')) {
+            nextLineIsVariantPlaylist = true;
+            return rawLine;
+          }
+          const isMediaPlaylistTag =
+            line.startsWith('#EXT-X-MEDIA') || line.startsWith('#EXT-X-I-FRAME-STREAM-INF');
           // Rewrite URI="..." inside #EXT-X-KEY, #EXT-X-MAP, #EXT-X-MEDIA, #EXT-X-I-FRAME-STREAM-INF
           return rawLine.replace(/URI="([^"]+)"/gi, (_m, uriVal: string) => {
             try {
               const abs = new URL(uriVal, baseUrl).toString();
-              const proxied = toProxyEndpoint(abs);
+              const proxied = toProxyEndpoint(abs, isMediaPlaylistTag);
               return proxied ? `URI="${proxied}"` : '';
             } catch {
               return '';
             }
           });
         }
+        const forcePlaylist = nextLineIsVariantPlaylist;
+        nextLineIsVariantPlaylist = false;
         try {
           const abs = new URL(line, baseUrl).toString();
-          const proxied = toProxyEndpoint(abs);
+          const proxied = toProxyEndpoint(abs, forcePlaylist);
           return proxied || '';
         } catch {
           return '';
@@ -2580,42 +2683,110 @@ async function startServer() {
       .join('\n');
   }
 
-  // 7C. Safe Instant Radio Audio & Segment Stream Proxy (Solves HTTP-on-HTTPS & CORS)
+  // 7C. Safe Instant Radio, Video, MPEG-TS & Segment Stream Proxy (Zero-Zombie Teardown, HTTP-on-HTTPS, CORS, User-Agent & VOD Range Seeking)
   app.get('/api/radio/stream', async (req, res) => {
     const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+    const rawUa = typeof req.query.ua === 'string' ? req.query.ua : '';
+    const { sid, zap } = parseZapParams(req);
+    const { header: uaHeader } = resolveSafeStreamUserAgent(rawUa);
+    const rawRange = typeof req.headers.range === 'string' ? req.headers.range.trim() : '';
+    const safeRange = /^bytes=\d*-\d*$/i.test(rawRange) ? rawRange : undefined;
+
     const controller = new AbortController();
-    const connectTimer = setTimeout(() => controller.abort(), 10000);
-    req.on('close', () => {
+    const connectTimer = setTimeout(() => controller.abort(), 14000);
+    let nodeStreamRef: Readable | null = null;
+    let upstreamBodyRef: ReadableStream<Uint8Array> | null = null;
+    let closed = false;
+
+    const teardown = () => {
+      if (closed) return;
+      closed = true;
       clearTimeout(connectTimer);
-      controller.abort();
-    });
+      try {
+        controller.abort();
+      } catch {
+        // ignore
+      }
+      if (nodeStreamRef) {
+        try {
+          nodeStreamRef.destroy();
+        } catch {
+          // ignore
+        }
+        nodeStreamRef = null;
+      }
+      if (upstreamBodyRef) {
+        try {
+          void upstreamBodyRef.cancel().catch(() => {});
+        } catch {
+          // ignore
+        }
+        upstreamBodyRef = null;
+      }
+      if (!res.writableEnded) {
+        try {
+          res.end();
+        } catch {
+          // ignore
+        }
+      }
+    };
+
+    const unregisterZap = registerZapHandle(sid, zap, teardown);
+    const onDisconnect = () => {
+      unregisterZap();
+      teardown();
+    };
+    req.on('close', onDisconnect);
+    res.on('close', onDisconnect);
 
     try {
       const fetched = await fetchRadioUpstreamWithSafeRedirects(
         rawUrl,
         controller.signal,
-        'audio/mpeg, audio/aac, audio/ogg, video/mp2t, application/octet-stream, */*;q=0.5'
+        'video/mp2t, video/mp4, video/x-flv, audio/mpeg, audio/aac, audio/ogg, application/octet-stream, */*;q=0.5',
+        safeRange ? { Range: safeRange } : undefined,
+        uaHeader
       );
       clearTimeout(connectTimer);
 
+      if (closed) {
+        if (fetched.ok) fetched.response.body?.cancel().catch(() => {});
+        unregisterZap();
+        return;
+      }
+
       if (!fetched.ok) {
+        unregisterZap();
         res.status(fetched.status).json({ error: fetched.error });
         return;
       }
 
       const upstream = fetched.response;
-      if (!upstream.ok || !upstream.body) {
-        res.status(502).json({ error: 'Upstream radio stream unavailable' });
+      if ((!upstream.ok && upstream.status !== 206) || !upstream.body) {
+        upstream.body?.cancel().catch(() => {});
+        unregisterZap();
+        res.status(502).json({ error: 'Upstream stream unavailable' });
         return;
       }
 
-      const contentType = upstream.headers.get('content-type') || 'audio/mpeg';
+      const contentType = upstream.headers.get('content-type') || 'application/octet-stream';
       if (/text\/html/i.test(contentType)) {
-        res.status(502).json({ error: 'Not a valid audio stream' });
+        upstream.body.cancel().catch(() => {});
+        unregisterZap();
+        res.status(502).json({ error: 'Not a valid media stream' });
         return;
       }
 
+      upstreamBodyRef = upstream.body;
+      res.status(upstream.status === 206 ? 206 : 200);
       res.setHeader('Content-Type', contentType);
+      const contentLen = upstream.headers.get('content-length');
+      const contentRange = upstream.headers.get('content-range');
+      const acceptRanges = upstream.headers.get('accept-ranges');
+      if (contentLen) res.setHeader('Content-Length', contentLen);
+      if (contentRange) res.setHeader('Content-Range', contentRange);
+      if (acceptRanges) res.setHeader('Accept-Ranges', acceptRanges);
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       res.setHeader('Access-Control-Allow-Origin', '*');
       res.setHeader('X-Accel-Buffering', 'no');
@@ -2624,70 +2795,234 @@ async function startServer() {
       const nodeStream = Readable.fromWeb(
         upstream.body as unknown as import('stream/web').ReadableStream
       );
+      nodeStreamRef = nodeStream;
       nodeStream.on('error', () => {
+        unregisterZap();
+        teardown();
+      });
+      nodeStream.on('end', () => {
+        unregisterZap();
         if (!res.writableEnded) res.end();
       });
       nodeStream.pipe(res);
     } catch {
       clearTimeout(connectTimer);
+      unregisterZap();
       if (!res.headersSent) {
-        res.status(502).json({ error: 'Radio stream connection failed' });
+        res.status(502).json({ error: 'Stream connection failed' });
       } else if (!res.writableEnded) {
         res.end();
       }
     }
   });
 
-  // 7D. Safe HLS (.m3u8) Manifest Proxy for Audio-Only Radio (Star Sports Khel, Willow Cricket, HTTP/non-CORS TV Audio)
+  // 7D. Safe HLS (.m3u8) Manifest Proxy (Handles nested variants, User-Agent spoofing, sid/zap propagation & non-hanging TS detection)
   app.get('/api/radio/hls', async (req, res) => {
     const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+    const rawUa = typeof req.query.ua === 'string' ? req.query.ua : '';
+    const { sid, zap } = parseZapParams(req);
+    const { header: uaHeader, presetKey } = resolveSafeStreamUserAgent(rawUa);
     const controller = new AbortController();
-    const connectTimer = setTimeout(() => controller.abort(), 9000);
-    req.on('close', () => {
+    const connectTimer = setTimeout(() => controller.abort(), 9500);
+    let closed = false;
+
+    const abortHls = () => {
+      if (closed) return;
+      closed = true;
       clearTimeout(connectTimer);
-      controller.abort();
-    });
+      try {
+        controller.abort();
+      } catch {
+        // ignore
+      }
+    };
+
+    const unregisterZap = registerZapHandle(sid, zap, abortHls);
+    const onDisconnect = () => {
+      unregisterZap();
+      abortHls();
+    };
+    req.on('close', onDisconnect);
+    res.on('close', onDisconnect);
 
     try {
       const fetched = await fetchRadioUpstreamWithSafeRedirects(
         rawUrl,
         controller.signal,
-        'application/vnd.apple.mpegurl, application/x-mpegurl, text/plain, */*;q=0.5'
+        'application/vnd.apple.mpegurl, application/x-mpegurl, text/plain, */*;q=0.5',
+        undefined,
+        uaHeader
       );
       clearTimeout(connectTimer);
 
+      if (closed) {
+        if (fetched.ok) fetched.response.body?.cancel().catch(() => {});
+        unregisterZap();
+        return;
+      }
+
       if (!fetched.ok) {
+        unregisterZap();
         res.status(fetched.status).json({ error: fetched.error });
         return;
       }
 
       const upstream = fetched.response;
       if (!upstream.ok) {
+        upstream.body?.cancel().catch(() => {});
+        unregisterZap();
         res.status(502).json({ error: 'Upstream HLS playlist unavailable' });
         return;
       }
 
-      const contentType = upstream.headers.get('content-type') || '';
+      const contentType = (upstream.headers.get('content-type') || '').toLowerCase();
       if (/text\/html/i.test(contentType)) {
+        upstream.body?.cancel().catch(() => {});
+        unregisterZap();
         res.status(502).json({ error: 'Not a valid HLS playlist' });
         return;
       }
-
-      const text = await upstream.text();
-      if (!text || text.length > 512 * 1024 || !text.includes('#EXTM3U')) {
-        res.status(502).json({ error: 'Invalid HLS manifest payload' });
+      // Never call upstream.text() on an endless binary MPEG-TS / MP4 / FLV live stream!
+      if (/video\/(mp2t|mp4|x-flv|webm|x-matroska)|audio\/(mpeg|aac|ogg)/i.test(contentType)) {
+        upstream.body?.cancel().catch(() => {});
+        unregisterZap();
+        res.status(415).json({
+          error: 'Upstream returned binary stream instead of HLS manifest',
+          detectedKind: contentType.includes('mp2t') ? 'mpegts' : 'vod',
+        });
         return;
       }
 
-      const rewritten = rewriteHlsManifestForAudioProxy(text, fetched.finalUrl);
+      const text = await readResponseTextCapped(upstream, 1024 * 1024);
+      unregisterZap();
+      if (closed) return;
+      if (!text || !text.includes('#EXTM3U')) {
+        res.status(415).json({
+          error: 'Invalid HLS manifest payload',
+          detectedKind: 'mpegts',
+        });
+        return;
+      }
+
+      const rewritten = rewriteHlsManifestForAudioProxy(
+        text,
+        fetched.finalUrl,
+        rawUa ? presetKey : undefined,
+        sid || undefined,
+        zap || undefined
+      );
       res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       res.setHeader('Access-Control-Allow-Origin', '*');
       res.send(rewritten);
     } catch {
       clearTimeout(connectTimer);
+      unregisterZap();
       if (!res.headersSent) {
         res.status(502).json({ error: 'HLS manifest proxy failed' });
+      }
+    }
+  });
+
+  // 7E. Fast SSRF-Safe IPTV Stream Format Probe (Detects HLS vs raw MPEG-TS vs MP4 on extensionless Xtream/M3U links)
+  app.get('/api/iptv/probe', async (req, res) => {
+    const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+    const rawUa = typeof req.query.ua === 'string' ? req.query.ua : '';
+    const { sid, zap } = parseZapParams(req);
+    const { header: uaHeader } = resolveSafeStreamUserAgent(rawUa);
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5500);
+    const abortProbe = () => {
+      clearTimeout(timer);
+      try {
+        controller.abort();
+      } catch {
+        // ignore
+      }
+    };
+    const unregisterZap = registerZapHandle(sid, zap, abortProbe);
+    const onDisconnect = () => {
+      unregisterZap();
+      abortProbe();
+    };
+    req.on('close', onDisconnect);
+    res.on('close', onDisconnect);
+
+    try {
+      const fetched = await fetchRadioUpstreamWithSafeRedirects(
+        rawUrl,
+        controller.signal,
+        'application/vnd.apple.mpegurl, video/mp2t, video/mp4, */*;q=0.5',
+        undefined,
+        uaHeader
+      );
+      clearTimeout(timer);
+
+      if (!fetched.ok) {
+        unregisterZap();
+        res.status(fetched.status).json({ ok: false, kind: 'unknown', error: fetched.error });
+        return;
+      }
+
+      const upstream = fetched.response;
+      const contentType = (upstream.headers.get('content-type') || '').toLowerCase();
+      if (!upstream.ok) {
+        upstream.body?.cancel().catch(() => {});
+        unregisterZap();
+        res.json({ ok: false, status: upstream.status, kind: 'unknown', finalUrl: fetched.finalUrl });
+        return;
+      }
+
+      if (/mpegurl|m3u8/i.test(contentType)) {
+        upstream.body?.cancel().catch(() => {});
+        unregisterZap();
+        res.json({ ok: true, kind: 'hls', contentType, finalUrl: fetched.finalUrl });
+        return;
+      }
+      if (/video\/mp2t/i.test(contentType)) {
+        upstream.body?.cancel().catch(() => {});
+        unregisterZap();
+        res.json({ ok: true, kind: 'mpegts', contentType, finalUrl: fetched.finalUrl });
+        return;
+      }
+      if (/video\/(mp4|webm|x-matroska|quicktime)/i.test(contentType)) {
+        upstream.body?.cancel().catch(() => {});
+        unregisterZap();
+        res.json({ ok: true, kind: 'vod', contentType, finalUrl: fetched.finalUrl });
+        return;
+      }
+
+      // Peek first chunk (up to 256 bytes) to identify #EXTM3U vs 0x47 MPEG-TS sync byte vs ftyp MP4
+      let kind: 'hls' | 'mpegts' | 'vod' | 'unknown' = 'unknown';
+      if (upstream.body) {
+        const reader = upstream.body.getReader();
+        try {
+          const { value } = await reader.read();
+          if (value && value.byteLength > 0) {
+            const headText = Buffer.from(value.subarray(0, 64)).toString('utf8');
+            if (headText.includes('#EXTM3U')) {
+              kind = 'hls';
+            } else if (value[0] === 0x47 && (value.byteLength < 189 || value[188] === 0x47)) {
+              kind = 'mpegts';
+            } else if (headText.includes('ftyp')) {
+              kind = 'vod';
+            } else if (contentType.includes('octet-stream')) {
+              kind = 'mpegts';
+            }
+          }
+        } finally {
+          reader.cancel().catch(() => {});
+        }
+      }
+
+      unregisterZap();
+      res.json({ ok: true, kind, contentType, finalUrl: fetched.finalUrl });
+    } catch {
+      clearTimeout(timer);
+      unregisterZap();
+      if (!res.headersSent) {
+        res.json({ ok: false, kind: 'unknown', error: 'Probe timed out' });
       }
     }
   });
@@ -2742,7 +3077,10 @@ async function startServer() {
       return;
     }
 
-    let normalizedServer = rawServer.replace(/\/+$/, '').replace(/\/player_api\.php$/i, '');
+    let normalizedServer = rawServer
+      .replace(/\/player_api\.php.*$/i, '')
+      .replace(/\/get\.php.*$/i, '')
+      .replace(/\/+$/, '');
     if (!/^https?:\/\//i.test(normalizedServer)) {
       normalizedServer = `http://${normalizedServer}`;
     }
@@ -2757,7 +3095,7 @@ async function startServer() {
       username
     )}&password=${encodeURIComponent(password)}`;
 
-    const fetchXtreamJson = async (url: string, timeoutMs = 10000): Promise<unknown> => {
+    const fetchXtreamJson = async (url: string, timeoutMs = 14000, maxBytes = 24 * 1024 * 1024): Promise<unknown> => {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), timeoutMs);
       try {
@@ -2768,7 +3106,7 @@ async function startServer() {
         );
         clearTimeout(timer);
         if (!fetched.ok || !fetched.response.ok) return null;
-        const text = await readResponseTextCapped(fetched.response, 8 * 1024 * 1024);
+        const text = await readResponseTextCapped(fetched.response, maxBytes);
         if (!text) return null;
         return JSON.parse(text);
       } catch {
@@ -2777,9 +3115,29 @@ async function startServer() {
       }
     };
 
+    const buildCategoryMap = (raw: unknown): Map<string, string> => {
+      const map = new Map<string, string>();
+      if (Array.isArray(raw)) {
+        for (const c of raw) {
+          if (c && typeof c === 'object' && 'category_id' in c && 'category_name' in c) {
+            const id = String((c as { category_id: unknown }).category_id);
+            const name = String((c as { category_name: unknown }).category_name || '').trim();
+            if (id && name) map.set(id, name);
+          }
+        }
+      }
+      return map;
+    };
+
     try {
-      const authPayload = (await fetchXtreamJson(baseApi, 9000)) as {
-        user_info?: { auth?: number | string; status?: string; exp_date?: string };
+      const authPayload = (await fetchXtreamJson(baseApi, 11000, 1024 * 1024)) as {
+        user_info?: {
+          auth?: number | string;
+          status?: string;
+          exp_date?: string;
+          active_cons?: string | number;
+          max_connections?: string | number;
+        };
         server_info?: { url?: string; port?: string; https_port?: string };
       } | null;
 
@@ -2787,82 +3145,103 @@ async function startServer() {
         res.status(502).json({ error: 'Unable to reach Xtream server. Check Server URL and try again.' });
         return;
       }
-      if (
-        authPayload.user_info &&
-        String(authPayload.user_info.auth ?? '1') === '0'
-      ) {
+      if (authPayload.user_info && String(authPayload.user_info.auth ?? '1') === '0') {
         res.status(401).json({ error: 'Invalid Xtream username or password.' });
         return;
       }
+      const accStatus = String(authPayload.user_info?.status || 'Active');
+      if (/expired|banned|disabled/i.test(accStatus)) {
+        res.status(401).json({ error: `Xtream account status is "${accStatus}". Please check your subscription.` });
+        return;
+      }
 
-      const [liveCatsRaw, liveRaw, vodRaw, seriesRaw] = await Promise.all([
-        fetchXtreamJson(`${baseApi}&action=get_live_categories`, 10000),
-        fetchXtreamJson(`${baseApi}&action=get_live_streams`, 12000),
-        fetchXtreamJson(`${baseApi}&action=get_vod_streams`, 12000),
-        fetchXtreamJson(`${baseApi}&action=get_series`, 12000),
+      const [liveCatsRaw, vodCatsRaw, seriesCatsRaw, liveRaw, vodRaw, seriesRaw] = await Promise.all([
+        fetchXtreamJson(`${baseApi}&action=get_live_categories`, 12000, 4 * 1024 * 1024),
+        fetchXtreamJson(`${baseApi}&action=get_vod_categories`, 12000, 4 * 1024 * 1024),
+        fetchXtreamJson(`${baseApi}&action=get_series_categories`, 12000, 4 * 1024 * 1024),
+        fetchXtreamJson(`${baseApi}&action=get_live_streams`, 18000, 24 * 1024 * 1024),
+        fetchXtreamJson(`${baseApi}&action=get_vod_streams`, 18000, 24 * 1024 * 1024),
+        fetchXtreamJson(`${baseApi}&action=get_series`, 18000, 20 * 1024 * 1024),
       ]);
 
-      const catMap = new Map<string, string>();
-      if (Array.isArray(liveCatsRaw)) {
-        for (const c of liveCatsRaw) {
-          if (c && typeof c === 'object' && 'category_id' in c && 'category_name' in c) {
-            catMap.set(String((c as { category_id: unknown }).category_id), String((c as { category_name: unknown }).category_name));
-          }
-        }
-      }
+      const liveCatMap = buildCategoryMap(liveCatsRaw);
+      const vodCatMap = buildCategoryMap(vodCatsRaw);
+      const seriesCatMap = buildCategoryMap(seriesCatsRaw);
 
       const ext = format === 'ts' ? 'ts' : 'm3u8';
       const uEnc = encodeURIComponent(username);
       const pEnc = encodeURIComponent(password);
 
+      const safeLogo = (val: unknown): string | undefined =>
+        typeof val === 'string' && /^https?:\/\//i.test(val.trim()) ? val.trim() : undefined;
+
+      const safeExt = (val: unknown, fallback: string): string => {
+        const s = typeof val === 'string' ? val.trim().toLowerCase() : '';
+        return /^[a-z0-9]{2,5}$/.test(s) ? s : fallback;
+      };
+
       const live = Array.isArray(liveRaw)
-        ? liveRaw.slice(0, 400).map((item: Record<string, unknown>, idx: number) => {
-            const streamId = String(item?.stream_id ?? idx + 1);
+        ? liveRaw.slice(0, 1200).map((item: Record<string, unknown>, idx: number) => {
+            const streamId = String(item?.stream_id ?? idx + 1).replace(/[^a-zA-Z0-9_-]/g, '');
             const catId = item?.category_id != null ? String(item.category_id) : '';
             return {
               id: `xt_live_${streamId}`,
               number: Number(item?.num) || idx + 1,
               name: String(item?.name || `Live Channel ${idx + 1}`).trim(),
-              category: catMap.get(catId) || 'Live TV',
-              logoUrl: typeof item?.stream_icon === 'string' && item.stream_icon.startsWith('http') ? item.stream_icon : undefined,
+              category: liveCatMap.get(catId) || 'Live TV',
+              logoUrl: safeLogo(item?.stream_icon),
               streamUrl: `${normalizedServer}/live/${uEnc}/${pEnc}/${streamId}.${ext}`,
+              fallbackUrl: `${normalizedServer}/live/${uEnc}/${pEnc}/${streamId}.m3u8`,
+              mediaKind: 'live' as const,
             };
           })
         : [];
 
       const movies = Array.isArray(vodRaw)
-        ? vodRaw.slice(0, 200).map((item: Record<string, unknown>, idx: number) => {
-            const streamId = String(item?.stream_id ?? idx + 1);
-            const container = typeof item?.container_extension === 'string' && item.container_extension ? item.container_extension : 'mp4';
+        ? vodRaw.slice(0, 450).map((item: Record<string, unknown>, idx: number) => {
+            const streamId = String(item?.stream_id ?? idx + 1).replace(/[^a-zA-Z0-9_-]/g, '');
+            const catId = item?.category_id != null ? String(item.category_id) : '';
+            const container = safeExt(item?.container_extension, 'mp4');
             return {
               id: `xt_vod_${streamId}`,
               number: idx + 1,
               name: String(item?.name || `Movie ${idx + 1}`).trim(),
-              category: 'Movies',
-              logoUrl: typeof item?.stream_icon === 'string' && item.stream_icon.startsWith('http') ? item.stream_icon : undefined,
+              category: vodCatMap.get(catId) || 'Movies',
+              logoUrl: safeLogo(item?.stream_icon),
               streamUrl: `${normalizedServer}/movie/${uEnc}/${pEnc}/${streamId}.${container}`,
+              fallbackUrl: `${normalizedServer}/movie/${uEnc}/${pEnc}/${streamId}.mp4`,
+              mediaKind: 'movie' as const,
             };
           })
         : [];
 
       const series = Array.isArray(seriesRaw)
-        ? seriesRaw.slice(0, 150).map((item: Record<string, unknown>, idx: number) => {
-            const seriesId = String(item?.series_id ?? idx + 1);
+        ? seriesRaw.slice(0, 250).map((item: Record<string, unknown>, idx: number) => {
+            const seriesId = String(item?.series_id ?? idx + 1).replace(/[^a-zA-Z0-9_-]/g, '');
+            const catId = item?.category_id != null ? String(item.category_id) : '';
             return {
               id: `xt_ser_${seriesId}`,
+              seriesId,
               number: idx + 1,
               name: String(item?.name || `Series ${idx + 1}`).trim(),
-              category: 'Series',
-              logoUrl: typeof item?.cover === 'string' && item.cover.startsWith('http') ? item.cover : undefined,
+              category: seriesCatMap.get(catId) || 'Series',
+              logoUrl: safeLogo(item?.cover),
               streamUrl: `${normalizedServer}/series/${uEnc}/${pEnc}/${seriesId}.${ext}`,
+              mediaKind: 'series' as const,
             };
           })
         : [];
 
       res.json({
         accountInfo: {
-          status: authPayload.user_info?.status || 'Active',
+          status: accStatus,
           expDate: authPayload.user_info?.exp_date || null,
+          maxConnections: authPayload.user_info?.max_connections || null,
+        },
+        totals: {
+          live: Array.isArray(liveRaw) ? liveRaw.length : live.length,
+          movies: Array.isArray(vodRaw) ? vodRaw.length : movies.length,
+          series: Array.isArray(seriesRaw) ? seriesRaw.length : series.length,
         },
         live,
         movies,
@@ -2871,6 +3250,98 @@ async function startServer() {
     } catch {
       if (!res.headersSent) {
         res.status(502).json({ error: 'Xtream portal request failed' });
+      }
+    }
+  });
+
+  // 7C-2. Xtream Series Season & Episode Resolver (SSRF-safe)
+  app.post('/api/iptv/xtream/series', async (req, res) => {
+    const body = (req.body || {}) as {
+      server?: unknown;
+      username?: unknown;
+      password?: unknown;
+      seriesId?: unknown;
+    };
+    const rawServer = typeof body.server === 'string' ? body.server.trim() : '';
+    const username = typeof body.username === 'string' ? body.username.trim() : '';
+    const password = typeof body.password === 'string' ? body.password.trim() : '';
+    const seriesId = typeof body.seriesId === 'string' ? body.seriesId.trim() : '';
+
+    if (!rawServer || !username || !password || !/^\d{1,12}$/.test(seriesId)) {
+      res.status(400).json({ error: 'Valid Xtream credentials and seriesId are required' });
+      return;
+    }
+
+    let normalizedServer = rawServer
+      .replace(/\/player_api\.php.*$/i, '')
+      .replace(/\/get\.php.*$/i, '')
+      .replace(/\/+$/, '');
+    if (!/^https?:\/\//i.test(normalizedServer)) {
+      normalizedServer = `http://${normalizedServer}`;
+    }
+
+    const serverCheck = await validateRadioUpstreamUrl(normalizedServer);
+    if (!serverCheck.ok) {
+      res.status(serverCheck.status).json({ error: serverCheck.error });
+      return;
+    }
+
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 12000);
+    try {
+      const uEnc = encodeURIComponent(username);
+      const pEnc = encodeURIComponent(password);
+      const url = `${normalizedServer}/player_api.php?username=${uEnc}&password=${pEnc}&action=get_series_info&series_id=${encodeURIComponent(seriesId)}`;
+      const fetched = await fetchRadioUpstreamWithSafeRedirects(
+        url,
+        ctrl.signal,
+        'application/json, text/plain, */*'
+      );
+      clearTimeout(timer);
+      if (!fetched.ok || !fetched.response.ok) {
+        res.status(502).json({ error: 'Unable to load series episodes from Xtream server' });
+        return;
+      }
+      const text = await readResponseTextCapped(fetched.response, 6 * 1024 * 1024);
+      if (!text) {
+        res.status(502).json({ error: 'Series episode payload was empty or too large' });
+        return;
+      }
+      const data = JSON.parse(text) as {
+        info?: { name?: string; plot?: string; cover?: string };
+        episodes?: Record<string, Array<Record<string, unknown>>>;
+      };
+      const episodesMap = data?.episodes && typeof data.episodes === 'object' ? data.episodes : {};
+      const seasons = Object.entries(episodesMap)
+        .map(([seasonKey, list]) => ({
+          seasonNumber: Number(seasonKey) || 1,
+          episodes: Array.isArray(list)
+            ? list.slice(0, 120).map((ep, idx) => {
+                const epId = String(ep?.id ?? '').replace(/[^a-zA-Z0-9_-]/g, '');
+                const rawExt = typeof ep?.container_extension === 'string' ? ep.container_extension.trim().toLowerCase() : 'mp4';
+                const ext = /^[a-z0-9]{2,5}$/.test(rawExt) ? rawExt : 'mp4';
+                return {
+                  id: epId || `ep_${seasonKey}_${idx + 1}`,
+                  episodeNum: Number(ep?.episode_num) || idx + 1,
+                  title: String(ep?.title || `Episode ${idx + 1}`).trim(),
+                  streamUrl: epId ? `${normalizedServer}/series/${uEnc}/${pEnc}/${epId}.${ext}` : '',
+                };
+              }).filter((ep) => Boolean(ep.streamUrl))
+            : [],
+        }))
+        .filter((s) => s.episodes.length > 0)
+        .sort((a, b) => a.seasonNumber - b.seasonNumber);
+
+      res.json({
+        title: data?.info?.name || 'Series',
+        plot: data?.info?.plot || '',
+        cover: typeof data?.info?.cover === 'string' && /^https?:\/\//i.test(data.info.cover) ? data.info.cover : undefined,
+        seasons,
+      });
+    } catch {
+      clearTimeout(timer);
+      if (!res.headersSent) {
+        res.status(502).json({ error: 'Failed to load series episodes' });
       }
     }
   });

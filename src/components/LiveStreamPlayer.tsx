@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Hls from 'hls.js';
+import mpegts from 'mpegts.js';
 import {
+  Check,
   ChevronLeft,
   ChevronRight,
   Cpu,
@@ -8,19 +10,21 @@ import {
   Headphones,
   Heart,
   Layers,
+  Loader2,
   Lock,
-  Maximize2,
-  Minimize2,
-  Music2,
+  Maximize,
+  Minimize,
   Pause,
   PictureInPicture2,
   Play,
-  Radio,
+  RefreshCw,
   RotateCcw,
   RotateCw,
-  SlidersHorizontal,
+  Scaling,
+  Settings,
   Subtitles,
   Sun,
+  Tv,
   Unlock,
   Volume2,
   VolumeX,
@@ -41,22 +45,38 @@ import {
   IMPLAYER_SUBTITLES,
   IMPLAYER_USER_AGENTS,
   ImPlayerDecoderId,
+  classifyStreamUrlKind,
   cyclePreset,
+  getXtreamHlsFallbackUrl,
+  getXtreamTsSiblingUrl,
   resolveMxSwipeGesture,
 } from '../utils/iptvLogic';
+import { CrystalTheme500, DEFAULT_CRYSTAL_THEME_500 } from '../utils/themeCatalog';
+
+/** Remembers the fastest winning transport per host so subsequent channel zaps connect on attempt #1 (0ms wasted!) */
+type TransportMode = 'direct-hls' | 'proxy-hls' | 'proxy-ts' | 'direct-vod' | 'proxy-vod';
+const hostTransportCache = new Map<string, TransportMode>();
+
+function extractHostKey(rawUrl: string): string {
+  try {
+    return new URL(rawUrl).host.toLowerCase();
+  } catch {
+    return '';
+  }
+}
 
 export interface LiveStreamPlayerProps {
   title: string;
   subtitle?: string;
   streamUrl: string;
   fallbackUrl?: string;
+  prefetchUrls?: string[];
   isLive?: boolean;
   aspectRatio?: string;
   onCycleAspect?: () => void;
   accent?: string;
   badgeText?: string;
   posterUrl?: string;
-  // Optional MX Player + iMPlayer IPTV Pro extensions (fully backwards-compatible)
   channelNumber?: number;
   nowPlaying?: string;
   nextUp?: string;
@@ -67,9 +87,14 @@ export interface LiveStreamPlayerProps {
   onNextChannel?: () => void;
   showChannelWheel?: boolean;
   onToggleChannelWheel?: () => void;
+  onHideChannelWheel?: () => void;
   onSwitchToVertical?: () => void;
   decoderMode?: ImPlayerDecoderId;
   onChangeDecoderMode?: (next: ImPlayerDecoderId) => void;
+  defaultBufferMode?: string;
+  defaultStreamFormat?: string;
+  defaultUserAgent?: string;
+  activeTheme?: CrystalTheme500;
   onToast?: (msg: string) => void;
   bottomOverlay?: React.ReactNode;
 }
@@ -77,26 +102,35 @@ export interface LiveStreamPlayerProps {
 function getHlsBufferConfig(bufferMode: string) {
   switch (bufferMode) {
     case 'Low Latency':
-      return { maxBufferLength: 6, maxMaxBufferLength: 12, liveSyncDurationCount: 1, liveMaxLatencyDurationCount: 3 };
+      return { maxBufferLength: 5, maxMaxBufferLength: 10, liveSyncDurationCount: 1, liveMaxLatencyDurationCount: 3 };
     case 'Small (1.5s)':
-      return { maxBufferLength: 8, maxMaxBufferLength: 16, liveSyncDurationCount: 2, liveMaxLatencyDurationCount: 4 };
+      return { maxBufferLength: 7, maxMaxBufferLength: 14, liveSyncDurationCount: 2, liveMaxLatencyDurationCount: 4 };
     case 'Big (8s)':
       return { maxBufferLength: 18, maxMaxBufferLength: 36, liveSyncDurationCount: 3, liveMaxLatencyDurationCount: 7 };
     case 'Extra Big (15s)':
       return { maxBufferLength: 28, maxMaxBufferLength: 55, liveSyncDurationCount: 4, liveMaxLatencyDurationCount: 10 };
     default:
-      // Zero-Buffer Default (iMPlayer instant zap tuning)
-      return { maxBufferLength: 10, maxMaxBufferLength: 20, liveSyncDurationCount: 2, liveMaxLatencyDurationCount: 4 };
+      // Instant-Zap Zero-Buffer Default
+      return { maxBufferLength: 8, maxMaxBufferLength: 18, liveSyncDurationCount: 1.5, liveMaxLatencyDurationCount: 4 };
   }
 }
 
+function toUaQueryKey(ua: string): string {
+  const lower = ua.toLowerCase();
+  if (lower.includes('implayer')) return 'implayer';
+  if (lower.includes('smarter')) return 'smarters';
+  if (lower.includes('vlc')) return 'vlc';
+  return 'tivimate';
+}
+
+type SettingsTab = 'epg' | 'engine' | 'audio';
+type ActiveEngineId = 'HLS.js' | 'MPEG-TS' | 'Native';
+
 /**
- * S.TV+ Zero-Buffer iMPlayer + MX Player Pro Streaming Engine:
- * - Zero-Buffer HLS.js instant tuning with automatic media/network recovery + fallback mirror
- * - MX Player left/right swipe gestures for Brightness (amber side pill) & Volume (cyan side pill)
- * - MX Screen Lock, HW+/HW/SW Decoder, Stretch/Fill/Fit/Zoom 125%/Zoom 150%/16:9/4:3 Aspect Ratios
- * - iMPlayer Live EPG HUD, Audio Track, Audio Delay, Subtitles, Buffer Mode, Stream Format & User-Agent
- * - 100% 3D HD Crystal-Glass button polish matching Home Wheel
+ * S.TV+ Multi-Engine Power IPTV Player (HLS.js + MPEG-TS MSE + Native VOD):
+ * - Plays .m3u8, raw MPEG-TS (.ts), extensionless Xtream/M3U links, and MP4/MKV VOD
+ * - Automatic CORS/HTTP proxy failover with Android IPTV User-Agent presets (TiviMate, iMPlayer, Smarters, VLC)
+ * - Clean transparent crystal round-orb controls & bottom-corner 3D Channel Wheel on double-tap
  */
 export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
   title,
@@ -106,8 +140,7 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
   isLive = true,
   aspectRatio = 'Stretch',
   onCycleAspect,
-  accent = '#facc15',
-  badgeText = 'HD LIVE',
+  badgeText = 'LIVE',
   posterUrl,
   channelNumber,
   nowPlaying,
@@ -119,15 +152,24 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
   onNextChannel,
   showChannelWheel = false,
   onToggleChannelWheel,
+  onHideChannelWheel,
   onSwitchToVertical,
   decoderMode: externalDecoder,
   onChangeDecoderMode,
+  defaultBufferMode,
+  defaultStreamFormat,
+  defaultUserAgent,
+  activeTheme = DEFAULT_CRYSTAL_THEME_500,
   onToast,
   bottomOverlay,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const videoSlotRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
+  const mpegtsRef = useRef<mpegts.Player | null>(null);
+  const sessionIdRef = useRef<string>(`s${Math.random().toString(36).slice(2, 10)}`);
+  const zapSeqRef = useRef<number>(0);
 
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(true);
@@ -135,6 +177,10 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
   const [brightness, setBrightness] = useState(100);
   const [buffering, setBuffering] = useState(true);
   const [usingFallback, setUsingFallback] = useState(false);
+  const [activeEngine, setActiveEngine] = useState<ActiveEngineId>('HLS.js');
+  const [videoQuality, setVideoQuality] = useState<string>('');
+  const [streamError, setStreamError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [speed, setSpeed] = useState(1);
@@ -143,26 +189,48 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
   const [showHud, setShowHud] = useState(true);
   const [screenLocked, setScreenLocked] = useState(false);
 
-  // iMPlayer Pro Engine state
+  // IMPlayer Pro Settings Engine state (synced with Settings Hub defaults)
   const [localDecoder, setLocalDecoder] = useState<ImPlayerDecoderId>('HW+');
   const decoderId: ImPlayerDecoderId = externalDecoder ?? localDecoder;
   const [localRatio, setLocalRatio] = useState<string>(aspectRatio);
   const activeRatio = onCycleAspect ? aspectRatio : localRatio;
-  const [bufferMode, setBufferMode] = useState<string>(IMPLAYER_BUFFERS[2]);
-  const [streamFormat, setStreamFormat] = useState<string>(IMPLAYER_STREAM_FORMATS[0]);
-  const [userAgent, setUserAgent] = useState<string>(IMPLAYER_USER_AGENTS[0]);
+  const [bufferMode, setBufferMode] = useState<string>(defaultBufferMode || IMPLAYER_BUFFERS[0]);
+  const [streamFormat, setStreamFormat] = useState<string>(defaultStreamFormat || IMPLAYER_STREAM_FORMATS[0]);
+  const [userAgent, setUserAgent] = useState<string>(defaultUserAgent || IMPLAYER_USER_AGENTS[0]);
   const [audioTrack, setAudioTrack] = useState<string>(IMPLAYER_AUDIO_TRACKS[0]);
   const [audioDelay, setAudioDelay] = useState<string>('0ms');
   const [subtitleTrack, setSubtitleTrack] = useState<string>(IMPLAYER_SUBTITLES[0]);
   const [imSheetOpen, setImSheetOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('engine');
 
-  // MX Side Pill Gesture Overlay state
+  // Keep player synced if user updates global defaults in Settings Hub
+  useEffect(() => {
+    if (defaultBufferMode) setBufferMode(defaultBufferMode);
+  }, [defaultBufferMode]);
+  useEffect(() => {
+    if (defaultStreamFormat) setStreamFormat(defaultStreamFormat);
+  }, [defaultStreamFormat]);
+  useEffect(() => {
+    if (defaultUserAgent) setUserAgent(defaultUserAgent);
+  }, [defaultUserAgent]);
+
+  // Keep refs of mutable user audio/visual settings so fresh <video> instances inherit them seamlessly
+  const mutedRef = useRef(muted);
+  mutedRef.current = muted;
+  const volumeRef = useRef(volume);
+  volumeRef.current = volume;
+  const speedRef = useRef(speed);
+  speedRef.current = speed;
+
+  // Gesture Overlay & Timers
   const [activeMeter, setActiveMeter] = useState<'brightness' | 'volume' | null>(null);
   const [gestureFlash, setGestureFlash] = useState<string | null>(null);
   const meterHideRef = useRef<number | null>(null);
   const hideTimerRef = useRef<number | null>(null);
+  const wheelAutoHideRef = useRef<number | null>(null);
+  const tapTimerRef = useRef<number | null>(null);
+  const lastTapTimeRef = useRef<number>(0);
 
-  // MX Pointer Drag state
   const gestureRef = useRef<{
     active: boolean;
     pointerId: number | null;
@@ -188,34 +256,52 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
     setShowHud(true);
     if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
     if (!imSheetOpen && !showChannelWheel) {
-      hideTimerRef.current = window.setTimeout(() => setShowHud(false), 4500);
+      hideTimerRef.current = window.setTimeout(() => setShowHud(false), 3800);
+    }
+  };
+
+  const resetWheelAutoHide = () => {
+    if (wheelAutoHideRef.current) window.clearTimeout(wheelAutoHideRef.current);
+    if (showChannelWheel && onHideChannelWheel) {
+      wheelAutoHideRef.current = window.setTimeout(() => {
+        onHideChannelWheel();
+      }, 45000);
     }
   };
 
   const flashSideMeter = (kind: 'brightness' | 'volume') => {
     setActiveMeter(kind);
     if (meterHideRef.current) window.clearTimeout(meterHideRef.current);
-    meterHideRef.current = window.setTimeout(() => setActiveMeter(null), 1100);
+    meterHideRef.current = window.setTimeout(() => setActiveMeter(null), 950);
   };
 
   const flashActionHint = (text: string) => {
     setGestureFlash(text);
-    window.setTimeout(() => setGestureFlash((cur) => (cur === text ? null : cur)), 1100);
+    window.setTimeout(() => setGestureFlash((cur) => (cur === text ? null : cur)), 1000);
   };
 
   useEffect(() => {
-    if (imSheetOpen || showChannelWheel) {
+    if (imSheetOpen) {
       setShowHud(true);
       if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
     } else {
       bumpHud();
     }
-  }, [imSheetOpen, showChannelWheel, streamUrl]);
+  }, [imSheetOpen, streamUrl]);
+
+  useEffect(() => {
+    resetWheelAutoHide();
+    return () => {
+      if (wheelAutoHideRef.current) window.clearTimeout(wheelAutoHideRef.current);
+    };
+  }, [showChannelWheel, streamUrl]);
 
   useEffect(() => {
     return () => {
       if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
       if (meterHideRef.current) window.clearTimeout(meterHideRef.current);
+      if (wheelAutoHideRef.current) window.clearTimeout(wheelAutoHideRef.current);
+      if (tapTimerRef.current) window.clearTimeout(tapTimerRef.current);
     };
   }, []);
 
@@ -242,132 +328,539 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
     });
   }, [title, nowPlaying, subtitle, posterUrl, playing, onPrevChannel, onNextChannel]);
 
-  // Zero-Buffer HLS.js + HTML5 Stream Loader (iMPlayer tuning)
+  // ==================== ZERO-DEADLOCK MULTI-ENGINE IMPLAYER CORE (HLS.js + MPEG-TS MSE + Native VOD) ====================
+  // Creates a 100% fresh <video> element per channel/attempt so Chrome MSE NEVER deadlocks on channel switching,
+  // and passes sid+zap tokens so the server closes the previous channel socket 0ms before opening the next!
   useEffect(() => {
-    const video = videoRef.current;
-    if (!video || !streamUrl) return;
+    const slot = videoSlotRef.current;
+    if (!slot || !streamUrl) return;
 
     let destroyed = false;
-    let triedFallback = false;
-    let mediaRecoveryAttempts = 0;
+    let probeAbort: AbortController | null = null;
+    let stallTimer: number | null = null;
+    const uaKey = toUaQueryKey(userAgent);
+    const sid = sessionIdRef.current;
+    const zap = `z${++zapSeqRef.current}`;
+    const bufCfg = getHlsBufferConfig(bufferMode);
+
     setCurrentTime(0);
     setDuration(0);
+    setVideoQuality('');
+    setStreamError(null);
+    setBuffering(true);
+    setUsingFallback(false);
 
-    const cleanupHls = () => {
-      if (hlsRef.current) {
-        hlsRef.current.destroy();
-        hlsRef.current = null;
+    const clearStallTimer = () => {
+      if (stallTimer !== null) {
+        window.clearTimeout(stallTimer);
+        stallTimer = null;
       }
     };
 
-    const bufCfg = getHlsBufferConfig(bufferMode);
-
-    let triedProxy = false;
-
-    const loadSource = (url: string, isFb: boolean, viaProxy = false) => {
-      if (destroyed || !video) return;
-      cleanupHls();
-      setBuffering(true);
-      setUsingFallback(isFb);
-
-      const isHls = url.includes('.m3u8') || url.includes('/api/radio/hls');
-      const isHttpStream = /^http:\/\//i.test(url);
-      const effectiveUrl =
-        viaProxy || isHttpStream
-          ? isHls
-            ? `/api/radio/hls?url=${encodeURIComponent(url)}`
-            : `/api/radio/stream?url=${encodeURIComponent(url)}`
-          : url;
-
-      const triggerFallback = () => {
-        if (!viaProxy && !triedProxy && /^https?:\/\//i.test(url)) {
-          triedProxy = true;
-          loadSource(url, isFb, true);
-          return;
+    const destroyCurrentVideo = () => {
+      clearStallTimer();
+      if (probeAbort) {
+        probeAbort.abort();
+        probeAbort = null;
+      }
+      if (hlsRef.current) {
+        try {
+          hlsRef.current.stopLoad();
+          hlsRef.current.detachMedia();
+          hlsRef.current.destroy();
+        } catch {
+          // ignore
         }
-        if (!triedFallback && fallbackUrl && fallbackUrl !== url) {
-          triedFallback = true;
-          triedProxy = false;
-          loadSource(fallbackUrl, true, false);
-        } else {
+        hlsRef.current = null;
+      }
+      if (mpegtsRef.current) {
+        try {
+          mpegtsRef.current.pause();
+          mpegtsRef.current.unload();
+          mpegtsRef.current.detachMediaElement();
+          mpegtsRef.current.destroy();
+        } catch {
+          // ignore
+        }
+        mpegtsRef.current = null;
+      }
+      if (videoRef.current) {
+        const oldVid = videoRef.current;
+        try {
+          oldVid.pause();
+          oldVid.removeAttribute('src');
+          oldVid.srcObject = null;
+        } catch {
+          // ignore
+        }
+        oldVid.remove();
+        videoRef.current = null;
+      }
+    };
+
+    const updateQualityFromVideo = (v: HTMLVideoElement) => {
+      const h = v.videoHeight;
+      if (h >= 2000) setVideoQuality('4K UHD');
+      else if (h >= 1000) setVideoQuality('1080p HD');
+      else if (h >= 680) setVideoQuality('720p HD');
+      else if (h >= 400) setVideoQuality('480p');
+      else if (h > 0) setVideoQuality(`${h}p`);
+    };
+
+    const mountFreshVideo = (): HTMLVideoElement => {
+      const v = document.createElement('video');
+      v.playsInline = true;
+      v.autoplay = true;
+      v.muted = mutedRef.current;
+      v.volume = Math.max(0, Math.min(1, volumeRef.current / 100));
+      v.playbackRate = speedRef.current;
+      v.setAttribute('playsinline', '');
+      v.setAttribute('webkit-playsinline', '');
+      if (posterUrl) v.poster = posterUrl;
+      v.className = 'w-full h-full object-fill';
+      v.style.width = '100%';
+      v.style.height = '100%';
+
+      v.addEventListener('loadedmetadata', () => {
+        if (!destroyed) updateQualityFromVideo(v);
+      });
+      v.addEventListener('resize', () => {
+        if (!destroyed) updateQualityFromVideo(v);
+      });
+      v.addEventListener('loadeddata', () => {
+        if (destroyed) return;
+        clearStallTimer();
+        setBuffering(false);
+        setStreamError(null);
+        updateQualityFromVideo(v);
+      });
+      v.addEventListener('canplay', () => {
+        if (destroyed) return;
+        clearStallTimer();
+        setBuffering(false);
+      });
+      v.addEventListener('playing', () => {
+        if (destroyed) return;
+        clearStallTimer();
+        setPlaying(true);
+        setBuffering(false);
+        setStreamError(null);
+        updateQualityFromVideo(v);
+      });
+      v.addEventListener('pause', () => {
+        if (!destroyed) setPlaying(false);
+      });
+      v.addEventListener('waiting', () => {
+        if (!destroyed) setBuffering(true);
+      });
+      v.addEventListener('timeupdate', () => {
+        if (destroyed) return;
+        setCurrentTime(v.currentTime);
+        if (isFinite(v.duration)) setDuration(v.duration);
+        if (v.currentTime > 0.05) {
+          clearStallTimer();
           setBuffering(false);
+          setStreamError(null);
+        }
+      });
+
+      slot.innerHTML = '';
+      slot.appendChild(v);
+      videoRef.current = v;
+      return v;
+    };
+
+    const attemptAutoPlay = (v: HTMLVideoElement) => {
+      if (destroyed) return;
+      v.play().catch(() => {
+        if (destroyed) return;
+        v.muted = true;
+        mutedRef.current = true;
+        setMuted(true);
+        v.play().catch(() => {});
+      });
+    };
+
+    interface AttemptSpec {
+      engine: ActiveEngineId;
+      transport: TransportMode;
+      hostKey: string;
+      url: string;
+      isFallback: boolean;
+      label: string;
+    }
+
+    const buildAttemptsForUrl = (
+      rawUrl: string,
+      detectedKind: 'hls' | 'mpegts' | 'vod' | 'unknown',
+      isFb: boolean
+    ): AttemptSpec[] => {
+      const list: AttemptSpec[] = [];
+      const isHttp = /^http:\/\//i.test(rawUrl);
+      const isHttps = /^https:\/\//i.test(rawUrl);
+      const hostKey = extractHostKey(rawUrl);
+      const cachedTransport = hostKey ? hostTransportCache.get(hostKey) : undefined;
+      const proxyHls = (u: string) =>
+        `/api/radio/hls?url=${encodeURIComponent(u)}&ua=${uaKey}&sid=${sid}&zap=${zap}`;
+      const proxyBin = (u: string) =>
+        `/api/radio/stream?url=${encodeURIComponent(u)}&ua=${uaKey}&sid=${sid}&zap=${zap}`;
+
+      const forceTs = streamFormat.includes('TS');
+      const forceHls = streamFormat.includes('HLS');
+      const hlsSibling = getXtreamHlsFallbackUrl(rawUrl);
+      const tsSibling = getXtreamTsSiblingUrl(rawUrl);
+
+      const pushUnique = (spec: AttemptSpec) => {
+        if (!list.some((x) => x.engine === spec.engine && x.url === spec.url)) {
+          list.push(spec);
         }
       };
 
-      if (isHls && Hls.isSupported()) {
-        const hls = new Hls({
-          enableWorker: true,
-          lowLatencyMode: true,
-          startFragPrefetch: true,
-          maxBufferLength: bufCfg.maxBufferLength,
-          maxMaxBufferLength: bufCfg.maxMaxBufferLength,
-          backBufferLength: 6,
-          liveSyncDurationCount: bufCfg.liveSyncDurationCount,
-          liveMaxLatencyDurationCount: bufCfg.liveMaxLatencyDurationCount,
-          abrEwmaDefaultEstimate: 6_000_000,
-          manifestLoadingTimeOut: 4000,
-          manifestLoadingMaxRetry: 2,
-          fragLoadingTimeOut: 5500,
-          fragLoadingMaxRetry: 3,
-          capLevelToPlayerSize: true,
+      if (forceTs && mpegts.isSupported()) {
+        const tsTarget = tsSibling || rawUrl;
+        pushUnique({
+          engine: 'MPEG-TS',
+          transport: 'proxy-ts',
+          hostKey,
+          url: proxyBin(tsTarget),
+          isFallback: isFb,
+          label: 'MPEG-TS Proxy',
         });
-        hlsRef.current = hls;
-        hls.loadSource(effectiveUrl);
-        hls.attachMedia(video);
-        hls.on(Hls.Events.MANIFEST_PARSED, () => {
-          video.play().catch(() => {
-            video.muted = true;
-            setMuted(true);
-            video.play().catch(() => {});
+        if (hlsSibling !== tsTarget && Hls.isSupported()) {
+          pushUnique({
+            engine: 'HLS.js',
+            transport: 'proxy-hls',
+            hostKey,
+            url: proxyHls(hlsSibling),
+            isFallback: isFb,
+            label: 'HLS Proxy',
           });
-        });
-        hls.on(Hls.Events.ERROR, (_ev, data) => {
-          if (!data.fatal) return;
-          if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveryAttempts < 2) {
-            mediaRecoveryAttempts += 1;
-            hls.recoverMediaError();
-            return;
+        }
+        return list;
+      }
+
+      if (detectedKind === 'vod' && !forceHls) {
+        if (cachedTransport === 'proxy-vod' || isHttp) {
+          pushUnique({
+            engine: 'Native',
+            transport: 'proxy-vod',
+            hostKey,
+            url: proxyBin(rawUrl),
+            isFallback: isFb,
+            label: 'Proxy VOD',
+          });
+          if (isHttps) {
+            pushUnique({
+              engine: 'Native',
+              transport: 'direct-vod',
+              hostKey,
+              url: rawUrl,
+              isFallback: isFb,
+              label: 'Direct VOD',
+            });
           }
-          if (data.type === Hls.ErrorTypes.NETWORK_ERROR && mediaRecoveryAttempts < 1 && viaProxy) {
-            mediaRecoveryAttempts += 1;
-            hls.startLoad();
-            return;
+        } else {
+          if (isHttps) {
+            pushUnique({
+              engine: 'Native',
+              transport: 'direct-vod',
+              hostKey,
+              url: rawUrl,
+              isFallback: isFb,
+              label: 'Direct VOD',
+            });
           }
-          triggerFallback();
-        });
-      } else {
-        video.pause();
-        video.src = effectiveUrl;
-        video.load();
-        const onErr = () => {
-          video.removeEventListener('error', onErr);
-          triggerFallback();
+          pushUnique({
+            engine: 'Native',
+            transport: 'proxy-vod',
+            hostKey,
+            url: proxyBin(rawUrl),
+            isFallback: isFb,
+            label: 'Proxy VOD',
+          });
+        }
+        return list;
+      }
+
+      if ((detectedKind === 'mpegts' || cachedTransport === 'proxy-ts') && !forceHls) {
+        if (mpegts.isSupported()) {
+          pushUnique({
+            engine: 'MPEG-TS',
+            transport: 'proxy-ts',
+            hostKey,
+            url: proxyBin(tsSibling || rawUrl),
+            isFallback: isFb,
+            label: 'MPEG-TS Engine',
+          });
+        }
+        if (hlsSibling !== rawUrl && Hls.isSupported()) {
+          pushUnique({
+            engine: 'HLS.js',
+            transport: 'proxy-hls',
+            hostKey,
+            url: proxyHls(hlsSibling),
+            isFallback: isFb,
+            label: 'Xtream HLS',
+          });
+        }
+        return list;
+      }
+
+      // Smart HLS ordering: honor cached winning transport for instant 0ms channel switch on the same server!
+      if (Hls.isSupported()) {
+        const directSpec: AttemptSpec | null =
+          isHttps && !rawUrl.includes('/api/radio/')
+            ? {
+                engine: 'HLS.js',
+                transport: 'direct-hls',
+                hostKey,
+                url: rawUrl,
+                isFallback: isFb,
+                label: 'Direct HLS',
+              }
+            : null;
+        const proxySpec: AttemptSpec = {
+          engine: 'HLS.js',
+          transport: 'proxy-hls',
+          hostKey,
+          url: rawUrl.includes('/api/radio/hls') ? rawUrl : proxyHls(hlsSibling),
+          isFallback: isFb,
+          label: 'HLS Proxy',
         };
-        video.addEventListener('error', onErr, { once: true });
-        video.play().catch(() => {
-          video.muted = true;
-          setMuted(true);
-          video.play().catch(() => {});
+
+        if (cachedTransport === 'proxy-hls' || isHttp) {
+          pushUnique(proxySpec);
+          if (directSpec) pushUnique(directSpec);
+        } else {
+          if (directSpec) pushUnique(directSpec);
+          pushUnique(proxySpec);
+        }
+      } else {
+        pushUnique({
+          engine: 'Native',
+          transport: isHttp ? 'proxy-hls' : 'direct-hls',
+          hostKey,
+          url: isHttp ? proxyHls(hlsSibling) : hlsSibling,
+          isFallback: isFb,
+          label: 'Native HLS',
         });
       }
+
+      if (mpegts.isSupported() && (tsSibling || detectedKind === 'unknown' || isHttp)) {
+        pushUnique({
+          engine: 'MPEG-TS',
+          transport: 'proxy-ts',
+          hostKey,
+          url: proxyBin(tsSibling || rawUrl),
+          isFallback: isFb,
+          label: 'MPEG-TS Fallback',
+        });
+      }
+
+      return list;
     };
 
-    loadSource(streamUrl, false);
+    const runPipeline = async () => {
+      let primaryKind = classifyStreamUrlKind(streamUrl);
+      const hostKey = extractHostKey(streamUrl);
+      const cached = hostKey ? hostTransportCache.get(hostKey) : undefined;
 
-    // Guarantee spinner never stays stuck if network is blocked in headless preview
-    const safetyClear = window.setTimeout(() => setBuffering(false), 3200);
+      // Skip probe if we already know this host's transport! Otherwise probe extensionless Xtream URLs fast.
+      if (
+        !cached &&
+        primaryKind === 'unknown' &&
+        /^https?:\/\//i.test(streamUrl) &&
+        streamFormat === 'Auto (Smart)'
+      ) {
+        probeAbort = new AbortController();
+        const probeTimer = window.setTimeout(() => probeAbort?.abort(), 2800);
+        try {
+          const res = await fetch(
+            `/api/iptv/probe?url=${encodeURIComponent(streamUrl)}&ua=${uaKey}&sid=${sid}&zap=${zap}`,
+            { signal: probeAbort.signal }
+          );
+          if (res.ok) {
+            const info = (await res.json()) as { kind?: 'hls' | 'mpegts' | 'vod' | 'unknown' };
+            if (info.kind && info.kind !== 'unknown') {
+              primaryKind = info.kind;
+            }
+          }
+        } catch {
+          // Proceed directly to multi-engine chain
+        } finally {
+          window.clearTimeout(probeTimer);
+        }
+      }
+
+      if (destroyed) return;
+
+      const queue: AttemptSpec[] = buildAttemptsForUrl(streamUrl, primaryKind, false);
+      if (fallbackUrl && fallbackUrl.trim() && fallbackUrl.trim() !== streamUrl.trim()) {
+        const fbKind = classifyStreamUrlKind(fallbackUrl);
+        queue.push(
+          ...buildAttemptsForUrl(fallbackUrl, fbKind === 'unknown' ? 'hls' : fbKind, true)
+        );
+      }
+
+      let cursor = 0;
+
+      const tryNext = () => {
+        if (destroyed) return;
+        destroyCurrentVideo();
+
+        if (cursor >= queue.length) {
+          setBuffering(false);
+          setStreamError(
+            'Stream unreachable right now. Tap Retry, switch HLS/MPEG-TS, or tap Next channel.'
+          );
+          return;
+        }
+
+        const spec = queue[cursor++];
+        const video = mountFreshVideo();
+
+        setBuffering(true);
+        setStreamError(null);
+        setUsingFallback(spec.isFallback);
+        setActiveEngine(spec.engine);
+
+        let advanced = false;
+        const advanceOnce = () => {
+          if (advanced || destroyed) return;
+          advanced = true;
+          clearStallTimer();
+          tryNext();
+        };
+
+        const markHostHealthy = () => {
+          if (spec.hostKey) {
+            hostTransportCache.set(spec.hostKey, spec.transport);
+          }
+        };
+
+        // Fast snappy watchdog: fail over quickly so channel zapping NEVER freezes
+        const watchdogMs = spec.label === 'Direct HLS' ? 3500 : 7500;
+        stallTimer = window.setTimeout(() => {
+          if (!destroyed && video.readyState < 2 && video.currentTime === 0) {
+            advanceOnce();
+          }
+        }, watchdogMs);
+
+        if (spec.engine === 'HLS.js' && Hls.isSupported()) {
+          let mediaRecoveries = 0;
+          const isDirect = spec.label === 'Direct HLS';
+          const hls = new Hls({
+            enableWorker: true,
+            lowLatencyMode: true,
+            startLevel: 0,
+            startFragPrefetch: true,
+            maxBufferLength: bufCfg.maxBufferLength,
+            maxMaxBufferLength: bufCfg.maxMaxBufferLength,
+            backBufferLength: 4,
+            maxBufferHole: 0.5,
+            nudgeMaxRetry: 5,
+            liveSyncDurationCount: bufCfg.liveSyncDurationCount,
+            liveMaxLatencyDurationCount: bufCfg.liveMaxLatencyDurationCount,
+            abrEwmaDefaultEstimate: 8_000_000,
+            manifestLoadingTimeOut: isDirect ? 3200 : 6000,
+            manifestLoadingMaxRetry: isDirect ? 0 : 1,
+            fragLoadingTimeOut: 6500,
+            fragLoadingMaxRetry: 2,
+            capLevelToPlayerSize: true,
+          });
+          hlsRef.current = hls;
+          hls.attachMedia(video);
+          hls.on(Hls.Events.MEDIA_ATTACHED, () => {
+            if (!destroyed) hls.loadSource(spec.url);
+          });
+          hls.on(Hls.Events.MANIFEST_PARSED, () => {
+            attemptAutoPlay(video);
+          });
+          hls.on(Hls.Events.FRAG_BUFFERED, () => {
+            markHostHealthy();
+            clearStallTimer();
+            setBuffering(false);
+            setStreamError(null);
+            attemptAutoPlay(video);
+          });
+          hls.on(Hls.Events.ERROR, (_ev, data) => {
+            if (!data.fatal) return;
+            if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 2) {
+              mediaRecoveries += 1;
+              hls.recoverMediaError();
+              return;
+            }
+            advanceOnce();
+          });
+          return;
+        }
+
+        if (spec.engine === 'MPEG-TS' && mpegts.isSupported()) {
+          try {
+            const player = mpegts.createPlayer(
+              {
+                type: 'mpegts',
+                isLive,
+                url: spec.url,
+                cors: true,
+              },
+              {
+                enableWorker: true,
+                enableStashBuffer: false,
+                stashInitialSize: 128,
+                liveBufferLatencyChasing: true,
+                liveBufferLatencyMaxLatency: 2.5,
+                liveBufferLatencyMinRemain: 0.5,
+                autoCleanupSourceBuffer: true,
+                autoCleanupMaxBackwardDuration: 12,
+                autoCleanupMinBackwardDuration: 6,
+              }
+            );
+            mpegtsRef.current = player;
+            player.attachMediaElement(video);
+            player.on(mpegts.Events.ERROR, () => {
+              advanceOnce();
+            });
+            player.on(mpegts.Events.MEDIA_INFO, () => {
+              markHostHealthy();
+              clearStallTimer();
+              setBuffering(false);
+              setStreamError(null);
+            });
+            player.load();
+            attemptAutoPlay(video);
+          } catch {
+            advanceOnce();
+          }
+          return;
+        }
+
+        // Native HTML5 VOD / Safari HLS
+        video.src = spec.url;
+        const onErr = () => {
+          advanceOnce();
+        };
+        const onReady = () => {
+          markHostHealthy();
+          clearStallTimer();
+          setBuffering(false);
+          setStreamError(null);
+        };
+        video.addEventListener('error', onErr, { once: true });
+        video.addEventListener('loadeddata', onReady, { once: true });
+        attemptAutoPlay(video);
+      };
+
+      tryNext();
+    };
+
+    void runPipeline();
 
     return () => {
       destroyed = true;
-      window.clearTimeout(safetyClear);
-      cleanupHls();
-      if (video) {
-        video.pause();
-        video.removeAttribute('src');
-        video.load();
-      }
+      destroyCurrentVideo();
     };
-  }, [streamUrl, fallbackUrl, bufferMode]);
+  }, [streamUrl, fallbackUrl, bufferMode, streamFormat, userAgent, isLive, reloadNonce, posterUrl]);
 
   const togglePlay = () => {
     const v = videoRef.current;
@@ -409,15 +902,24 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
     bumpHud();
   };
 
-  const handleCycleDecoder = () => {
-    const ids = IMPLAYER_DECODERS.map((d) => d.id);
-    const next = cyclePreset(ids, decoderId);
+  const applyDecoder = (next: ImPlayerDecoderId) => {
     if (onChangeDecoderMode) onChangeDecoderMode(next);
     else setLocalDecoder(next);
     const label = IMPLAYER_DECODERS.find((d) => d.id === next)?.label || next;
-    flashActionHint(`Decoder: ${next}`);
+    flashActionHint(`Decoder · ${next}`);
     onToast?.(`Player Decoder · ${label}`);
-    bumpHud();
+  };
+
+  const applyAspect = (next: string) => {
+    if (onCycleAspect) {
+      // Advance until matching if externally controlled, or simply invoke cycle
+      setLocalRatio(next);
+      onCycleAspect();
+    } else {
+      setLocalRatio(next);
+    }
+    flashActionHint(`Ratio · ${next}`);
+    onToast?.(`Aspect Ratio · ${next}`);
   };
 
   const handleCycleAspect = () => {
@@ -426,36 +928,17 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
     } else {
       const next = cyclePreset(IMPLAYER_RATIOS, activeRatio as (typeof IMPLAYER_RATIOS)[number]);
       setLocalRatio(next);
-      flashActionHint(`Ratio: ${next}`);
+      flashActionHint(`Ratio · ${next}`);
       onToast?.(`Aspect Ratio · ${next}`);
     }
     bumpHud();
   };
 
-  const handleCycleAudioTrack = () => {
-    const next = cyclePreset(IMPLAYER_AUDIO_TRACKS, audioTrack as (typeof IMPLAYER_AUDIO_TRACKS)[number]);
-    setAudioTrack(next);
-    flashActionHint(next);
-    onToast?.(`Audio · ${next}`);
-    bumpHud();
-  };
-
-  const handleCycleSubtitles = () => {
-    const next = cyclePreset(IMPLAYER_SUBTITLES, subtitleTrack as (typeof IMPLAYER_SUBTITLES)[number]);
-    setSubtitleTrack(next);
-    flashActionHint(`CC: ${next}`);
-    onToast?.(`Subtitles · ${next}`);
-    bumpHud();
-  };
-
-  const cycleSpeed = () => {
+  const applySpeed = (next: number) => {
     const v = videoRef.current;
-    const list = [1, 1.25, 1.5, 2, 0.75];
-    const next = list[(list.indexOf(speed) + 1) % list.length];
     if (v) v.playbackRate = next;
     setSpeed(next);
-    flashActionHint(`${next}x Speed`);
-    bumpHud();
+    flashActionHint(`${next}x`);
   };
 
   const toggleNativePip = async () => {
@@ -487,9 +970,13 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
     bumpHud();
   };
 
-  // ==================== MX PLAYER TOUCH / POINTER GESTURE HANDLERS ====================
+  // ==================== TOUCH / POINTER GESTURES + DOUBLE-TAP CHANNEL WHEEL TOGGLE ====================
   const handleStagePointerDown = (e: React.PointerEvent) => {
-    if (screenLocked || imSheetOpen) return;
+    if (screenLocked) return;
+    if (imSheetOpen) {
+      setImSheetOpen(false);
+      return;
+    }
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     const rect = containerRef.current?.getBoundingClientRect();
     if (!rect) return;
@@ -543,10 +1030,37 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
     g.pointerId = null;
 
     if (!g.moved) {
-      if (!screenLocked) {
-        if (showHud && !imSheetOpen && !showChannelWheel) setShowHud(false);
-        else bumpHud();
+      if (screenLocked) return;
+
+      const now = Date.now();
+      const sinceLast = now - lastTapTimeRef.current;
+
+      if (sinceLast < 300) {
+        // DOUBLE-TAP: cleanly toggle the bottom-corner 3D Channel Scrolling Wheel (show if hidden, hide if open)
+        lastTapTimeRef.current = 0;
+        if (tapTimerRef.current) {
+          window.clearTimeout(tapTimerRef.current);
+          tapTimerRef.current = null;
+        }
+        if (onToggleChannelWheel) {
+          onToggleChannelWheel();
+          flashActionHint(showChannelWheel ? 'Channels Hidden' : 'Channel Wheel');
+        } else {
+          toggleFullscreen();
+        }
+        return;
       }
+
+      lastTapTimeRef.current = now;
+      if (tapTimerRef.current) window.clearTimeout(tapTimerRef.current);
+      tapTimerRef.current = window.setTimeout(() => {
+        tapTimerRef.current = null;
+        if (showHud && !imSheetOpen && !showChannelWheel) {
+          setShowHud(false);
+        } else {
+          bumpHud();
+        }
+      }, 260);
       return;
     }
 
@@ -583,58 +1097,56 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
       case '16:9':
         return { className: 'w-full aspect-video max-h-full object-fill', scale: 1 };
       case '4:3':
-        return { className: 'h-full aspect-[4/3] max-w-full object-fill', scale: 1 };
+        return { className: 'h-full aspect-[4/3] max-h-full max-w-full object-fill', scale: 1 };
       default:
         return { className: 'w-full h-full object-contain', scale: 1 };
     }
   })();
 
-  const streamFormatShort = streamFormat.includes('TS') ? 'MPEG-TS' : 'HLS';
+  // Keep dynamically mounted fresh <video> synced with aspect-ratio class
+  useEffect(() => {
+    const v = videoRef.current;
+    if (v) {
+      v.className = videoFitStyle.className;
+    }
+  }, [videoFitStyle.className, streamUrl, reloadNonce]);
+
+  const streamFormatShort = streamFormat.includes('Auto')
+    ? 'AUTO'
+    : streamFormat.includes('TS')
+    ? 'MPEG-TS'
+    : 'HLS';
+  const progressPercent = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 100;
 
   return (
     <div
       ref={containerRef}
       data-testid="implayer-mx-stage"
+      data-wheel-open={showChannelWheel ? 'true' : 'false'}
       onMouseMove={bumpHud}
+      style={{
+        background: activeTheme.background,
+        borderColor: isTheaterFs ? 'transparent' : activeTheme.panelBorder,
+      }}
       className={`${
         isTheaterFs
           ? 'fixed inset-0 z-[80] rounded-none border-0'
-          : 'relative w-full h-full rounded-[24px] border-[1.6px] border-white/80'
-      } overflow-hidden shadow-[0_24px_56px_rgba(8,15,40,0.62)] flex items-center justify-center select-none`}
-      style={{
-        background:
-          'radial-gradient(ellipse at 50% 42%, #172554 0%, #0f172a 60%, #020617 100%)',
-      }}
+          : 'relative w-full h-full rounded-[24px] border'
+      } overflow-hidden shadow-[0_24px_56px_rgba(45,12,72,0.45)] flex items-center justify-center select-none`}
     >
-      {/* Video Surface with MX Gesture Capture */}
+      {/* Pure Full-Bleed Fresh-DOM Video Surface with MX Gestures & Double-Tap Wheel Toggle */}
       <div
+        data-testid="implayer-gesture-surface"
         onPointerDown={handleStagePointerDown}
         onPointerMove={handleStagePointerMove}
         onPointerUp={handleStagePointerUp}
         onPointerCancel={handleStagePointerUp}
-        className="absolute inset-0 flex items-center justify-center touch-none"
+        className="absolute inset-0 flex items-center justify-center touch-none cursor-pointer"
       >
-        <video
-          ref={videoRef}
-          playsInline
-          autoPlay
-          muted={muted}
-          poster={posterUrl}
-          onLoadedData={() => setBuffering(false)}
-          onCanPlay={() => setBuffering(false)}
-          onPlaying={() => {
-            setPlaying(true);
-            setBuffering(false);
-          }}
-          onPause={() => setPlaying(false)}
-          onWaiting={() => setBuffering(true)}
-          onTimeUpdate={(e) => {
-            const v = e.currentTarget;
-            setCurrentTime(v.currentTime);
-            if (isFinite(v.duration)) setDuration(v.duration);
-          }}
-          onDoubleClick={screenLocked ? undefined : toggleFullscreen}
-          className={videoFitStyle.className}
+        <div
+          ref={videoSlotRef}
+          data-testid="implayer-video-slot"
+          className="w-full h-full flex items-center justify-center"
           style={{
             filter: `brightness(${brightness}%)`,
             transform: videoFitStyle.scale !== 1 ? `scale(${videoFitStyle.scale})` : undefined,
@@ -642,72 +1154,190 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
         />
       </div>
 
-      {/* Zero-Buffer Instant Tuning Ring */}
+      {/* Feather-Light Transparent Buffering Orb (ZERO dark screen lockup!) */}
       {buffering && (
-        <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-slate-950/35">
+        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
           <div
-            className="w-11 h-11 rounded-full border-[3px] border-white/25 animate-spin"
-            style={{ borderTopColor: accent, borderRightColor: '#38bdf8' }}
-          />
-          <span className="text-[11px] font-black tracking-wide text-white drop-shadow">
-            Zero-Buffer IPTV · {title}
-          </span>
+            style={{
+              background: activeTheme.orbActive,
+              border: `1.5px solid ${activeTheme.panelBorder}`,
+              boxShadow: `0 12px 30px ${activeTheme.accentGlow}`,
+            }}
+            className="w-12 h-12 rounded-full flex items-center justify-center text-white backdrop-blur-xl"
+          >
+            <Loader2 className="w-5 h-5 animate-spin text-white" />
+          </div>
         </div>
       )}
 
-      {/* MX Player Left-Side Brightness Vertical Glowing Pill (ClaudeSidePill) */}
-      {activeMeter === 'brightness' && (
+      {/* Compact Translucent Crystal Stream Recovery Overlay (Only if all auto-failover stages exhaust) */}
+      {streamError && !buffering && !screenLocked && (
+        <div
+          data-testid="stream-recovery-overlay"
+          onClick={(e) => e.stopPropagation()}
+          className="absolute inset-0 z-25 flex items-center justify-center p-4 pointer-events-auto"
+        >
+          <div
+            className="rounded-3xl px-5 py-4 max-w-sm w-full text-center space-y-3 border shadow-[0_20px_50px_rgba(45,12,72,0.52)]"
+            style={{
+              background: activeTheme.panelBg,
+              borderColor: activeTheme.panelBorder,
+              backdropFilter: 'blur(20px) saturate(180%)',
+              WebkitBackdropFilter: 'blur(20px) saturate(180%)',
+            }}
+          >
+            <div className="space-y-1">
+              <div className="text-xs font-extrabold tracking-wide text-amber-200 truncate">
+                {title}
+              </div>
+              <p className="text-[11px] font-medium text-white/80 leading-snug">
+                {streamError}
+              </p>
+            </div>
+            <div className="flex items-center justify-center gap-4 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setStreamError(null);
+                  setBuffering(true);
+                  setReloadNonce((n) => n + 1);
+                  onToast?.('Reconnecting stream…');
+                }}
+                aria-label="Retry stream"
+                className="group flex flex-col items-center gap-1 cursor-pointer"
+              >
+                <span className="w-10 h-10 rounded-full vision-3d-orb-active flex items-center justify-center text-amber-100 transition-transform group-hover:scale-105">
+                  <RefreshCw className="w-4 h-4" />
+                </span>
+                <span className="text-[9.5px] font-bold text-amber-100">Retry</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const nextFmt = cyclePreset(
+                    IMPLAYER_STREAM_FORMATS,
+                    streamFormat as (typeof IMPLAYER_STREAM_FORMATS)[number]
+                  );
+                  setStreamFormat(nextFmt);
+                  setStreamError(null);
+                  setBuffering(true);
+                  onToast?.(`Format · ${nextFmt}`);
+                }}
+                aria-label="Switch stream format"
+                className="group flex flex-col items-center gap-1 cursor-pointer"
+              >
+                <span className="w-10 h-10 rounded-full vision-3d-orb flex items-center justify-center text-cyan-200 transition-transform group-hover:scale-105">
+                  <Cpu className="w-4 h-4" />
+                </span>
+                <span className="text-[9.5px] font-bold text-white/85">{streamFormatShort}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const nextUa = cyclePreset(
+                    IMPLAYER_USER_AGENTS,
+                    userAgent as (typeof IMPLAYER_USER_AGENTS)[number]
+                  );
+                  setUserAgent(nextUa);
+                  setStreamError(null);
+                  setBuffering(true);
+                  onToast?.(`Player ID · ${nextUa.split('/')[0]}`);
+                }}
+                aria-label="Switch IPTV Player User-Agent"
+                className="group flex flex-col items-center gap-1 cursor-pointer"
+              >
+                <span className="w-10 h-10 rounded-full vision-3d-orb flex items-center justify-center text-emerald-200 transition-transform group-hover:scale-105">
+                  <Tv className="w-4 h-4" />
+                </span>
+                <span className="text-[9.5px] font-bold text-white/85">
+                  {userAgent.split('/')[0]}
+                </span>
+              </button>
+
+              {onNextChannel && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStreamError(null);
+                    onNextChannel();
+                  }}
+                  aria-label="Next channel"
+                  className="group flex flex-col items-center gap-1 cursor-pointer"
+                >
+                  <span className="w-10 h-10 rounded-full vision-3d-orb flex items-center justify-center text-white transition-transform group-hover:scale-105">
+                    <ChevronRight className="w-4 h-4" />
+                  </span>
+                  <span className="text-[9.5px] font-bold text-white/85">Next</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MX Player Left-Side Transparent Vertical Brightness Bar */}
+      {activeMeter === 'brightness' && !screenLocked && (
         <div
           data-testid="mx-brightness-pill"
-          className="pointer-events-none mx-side-pill absolute left-4 top-1/2 -translate-y-1/2 z-40 w-10 py-3 rounded-full flex flex-col items-center gap-2"
+          className="pointer-events-none mx-side-pill absolute left-4 top-1/2 -translate-y-1/2 z-40 w-9 py-3 rounded-full flex flex-col items-center gap-2"
         >
-          <Sun className="w-4 h-4 text-amber-300" />
-          <div className="relative w-2 h-28 rounded-full bg-white/15 overflow-hidden">
+          <Sun className="w-4 h-4 text-amber-300 mx-icon-shadow" />
+          <div className="relative w-1.5 h-24 rounded-full bg-white/20 overflow-hidden">
             <div
               className="absolute bottom-0 inset-x-0 rounded-full bg-gradient-to-t from-amber-500 via-amber-300 to-yellow-100"
               style={{ height: `${Math.round(((brightness - 30) / 110) * 100)}%` }}
             />
           </div>
-          <span className="text-[10px] font-black text-amber-200 tabular-nums">{brightness}%</span>
+          <span className="text-[10px] font-mono font-extrabold text-amber-200 tabular-nums mx-icon-shadow">
+            {brightness}%
+          </span>
         </div>
       )}
 
-      {/* MX Player Right-Side Volume Vertical Glowing Pill (ClaudeSidePill) */}
-      {activeMeter === 'volume' && (
+      {/* MX Player Right-Side Transparent Vertical Volume Bar */}
+      {activeMeter === 'volume' && !screenLocked && (
         <div
           data-testid="mx-volume-pill"
-          className="pointer-events-none mx-side-pill absolute right-4 top-1/2 -translate-y-1/2 z-40 w-10 py-3 rounded-full flex flex-col items-center gap-2"
+          className="pointer-events-none mx-side-pill absolute right-4 top-1/2 -translate-y-1/2 z-40 w-9 py-3 rounded-full flex flex-col items-center gap-2"
         >
           {muted ? (
-            <VolumeX className="w-4 h-4 text-rose-300" />
+            <VolumeX className="w-4 h-4 text-rose-300 mx-icon-shadow" />
           ) : (
-            <Volume2 className="w-4 h-4 text-cyan-300" />
+            <Volume2 className="w-4 h-4 text-cyan-300 mx-icon-shadow" />
           )}
-          <div className="relative w-2 h-28 rounded-full bg-white/15 overflow-hidden">
+          <div className="relative w-1.5 h-24 rounded-full bg-white/20 overflow-hidden">
             <div
-              className="absolute bottom-0 inset-x-0 rounded-full bg-gradient-to-t from-blue-500 via-sky-400 to-cyan-200"
+              className="absolute bottom-0 inset-x-0 rounded-full neon-progress-fill"
               style={{ height: `${muted ? 0 : volume}%` }}
             />
           </div>
-          <span className="text-[10px] font-black text-cyan-200 tabular-nums">
+          <span className="text-[10px] font-mono font-extrabold text-cyan-200 tabular-nums mx-icon-shadow">
             {muted ? 0 : volume}%
           </span>
         </div>
       )}
 
-      {/* Brief MX Action Indicator */}
-      {gestureFlash && (
-        <div className="pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-40 crystal-glass rounded-full px-4 py-1 text-xs font-black text-amber-100 whitespace-nowrap">
-          {gestureFlash}
+      {/* Whisper-Light Text-Only Gesture Feedback (Positioned below unmute orb so they NEVER overlap!) */}
+      {gestureFlash && !screenLocked && (
+        <div
+          className={`pointer-events-none absolute left-1/2 -translate-x-1/2 z-40 mx-icon-shadow transition-all ${
+            muted && playing && !buffering ? 'top-16' : 'top-5'
+          }`}
+        >
+          <span className="text-xs sm:text-sm font-extrabold tracking-wide text-white">
+            {gestureFlash}
+          </span>
         </div>
       )}
 
-      {/* MX Screen Lock Overlay (Swallows accidental taps, offers clear 3D Unlock button) */}
+      {/* Screen Locked: Single Round 3D Unlock Orb at Bottom-Left (ZERO capsule pill!) */}
       {screenLocked && (
         <div
           data-testid="mx-lock-overlay"
           onClick={(e) => e.stopPropagation()}
-          className="absolute inset-0 z-50 flex items-start justify-end p-4"
+          className="absolute inset-0 z-50 flex items-end justify-start p-3.5"
         >
           <button
             type="button"
@@ -717,339 +1347,461 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
               onToast?.('Screen Unlocked');
             }}
             aria-label="Unlock screen"
-            className="crystal-3d-btn crystal-3d-btn-active h-10 px-4 rounded-full flex items-center gap-2 text-xs font-black text-amber-100 cursor-pointer whitespace-nowrap"
+            title="Unlock screen"
+            className="w-10 h-10 rounded-full vision-3d-orb-active text-white flex items-center justify-center cursor-pointer"
           >
-            <Unlock className="w-4 h-4 text-amber-300" />
-            <span>Screen Locked · Tap to Unlock</span>
+            <Unlock className="w-4 h-4 mx-icon-shadow" />
           </button>
         </div>
       )}
 
-      {/* Unmute Prompt Button */}
+      {/* 1-Tap Round Transparent Unmute Orb (Matches YouTube Pro — ZERO capsule pill!) */}
       {!screenLocked && muted && playing && !buffering && (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            toggleMute();
-          }}
-          aria-label="Unmute stream audio"
-          className="crystal-3d-btn absolute top-[72px] sm:top-[76px] right-3 z-30 h-9 px-3.5 rounded-full flex items-center gap-1.5 text-xs font-black text-white cursor-pointer whitespace-nowrap"
-          style={{
-            background:
-              'linear-gradient(135deg, rgba(2,132,199,0.92), rgba(109,40,217,0.92))',
-          }}
-        >
-          <VolumeX className="w-3.5 h-3.5" />
-          <span>Tap for Sound</span>
-        </button>
-      )}
-
-      {/* ==================== TOP iMPLAYER LIVE EPG HUD ==================== */}
-      {!screenLocked && (
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className={`absolute inset-x-0 top-0 z-20 px-2.5 pt-2.5 pb-6 flex items-start justify-between gap-2 transition-opacity duration-250 ${
-            showHud ? 'opacity-100' : 'opacity-0 pointer-events-none'
-          }`}
-          style={{
-            background:
-              'linear-gradient(180deg, rgba(2,6,23,0.82) 0%, rgba(2,6,23,0.42) 60%, rgba(2,6,23,0) 100%)',
-          }}
-        >
-          <div
-            className="crystal-glass rounded-2xl px-3 py-2 flex items-center gap-2.5 max-w-[68%] min-w-0"
-            style={{
-              background:
-                'linear-gradient(160deg, rgba(15,23,42,0.82) 0%, rgba(2,6,23,0.74) 100%)',
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-1">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleMute();
             }}
+            aria-label="Unmute stream audio"
+            title="Tap for Sound"
+            className="w-10 h-10 rounded-full vision-3d-orb-active text-white flex items-center justify-center cursor-pointer"
           >
-            <div className="shrink-0 flex flex-col items-center justify-center">
-              <span className="flex items-center gap-1 rounded-full bg-gradient-to-r from-rose-500 to-orange-500 px-2 py-0.5 text-[9px] font-black text-white shadow whitespace-nowrap">
-                <Radio className="w-2.5 h-2.5 animate-pulse" />
-                {badgeText}
-              </span>
-              {typeof channelNumber === 'number' && (
-                <span className="mt-0.5 text-[9.5px] font-black text-amber-200 tabular-nums">
-                  CH {String(channelNumber).padStart(2, '0')}
-                </span>
-              )}
-            </div>
-
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 min-w-0">
-                <span
-                  className="text-xs sm:text-sm font-black text-white truncate uppercase tracking-wide"
-                  style={{ fontFamily: 'var(--font-display)' }}
-                >
-                  {title}
-                </span>
-                <span className="hidden md:inline text-[10px] font-bold text-cyan-200 whitespace-nowrap tabular-nums">
-                  {streamFormatShort} · 1080p · {decoderId}
-                  {usingFallback ? ' · Mirror' : ''}
-                </span>
-              </div>
-
-              {(nowPlaying || subtitle) && (
-                <div className="text-[10.5px] font-semibold text-amber-100 truncate">
-                  {nowPlaying || subtitle}
-                  {nextUp ? `  ·  Next: ${nextUp}` : ''}
-                </div>
-              )}
-
-              {typeof epgProgress === 'number' && (
-                <div className="mt-1 w-full max-w-[220px] h-1 rounded-full bg-white/25 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-amber-300 via-yellow-400 to-cyan-300"
-                    style={{ width: `${Math.max(5, Math.min(100, epgProgress))}%` }}
-                  />
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            {onToggleFavorite && (
-              <button
-                type="button"
-                onClick={onToggleFavorite}
-                aria-label={isFavorite ? 'Remove channel from favorites' : 'Add channel to favorites'}
-                className={`crystal-3d-btn w-9 h-9 rounded-full flex items-center justify-center cursor-pointer ${
-                  isFavorite ? 'crystal-3d-btn-active' : ''
-                }`}
-                style={
-                  !isFavorite
-                    ? { background: 'linear-gradient(155deg, rgba(15,23,42,0.82), rgba(2,6,23,0.74))' }
-                    : undefined
-                }
-              >
-                <Heart
-                  className={`w-4 h-4 ${
-                    isFavorite ? 'fill-rose-400 text-rose-300' : 'text-white'
-                  }`}
-                />
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
-                setBgPlay((b) => !b);
-                onToast?.(!bgPlay ? 'Background Lock-Play On' : 'Background Lock-Play Off');
-              }}
-              aria-label="Toggle Lock-Play background audio"
-              className={`crystal-3d-btn h-9 px-3 rounded-full flex items-center gap-1.5 text-[10.5px] font-black text-white cursor-pointer whitespace-nowrap shrink-0 ${
-                bgPlay ? 'crystal-3d-btn-active' : ''
-              }`}
-              style={
-                !bgPlay
-                  ? { background: 'linear-gradient(155deg, rgba(15,23,42,0.82), rgba(2,6,23,0.74))' }
-                  : undefined
-              }
-            >
-              <Headphones className="w-3.5 h-3.5 text-emerald-300" />
-              <span className="hidden sm:inline">Lock-Play</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setImSheetOpen((o) => !o)}
-              aria-label="Player settings"
-              className={`crystal-3d-btn h-9 px-3 rounded-full flex items-center gap-1.5 text-[10.5px] font-black text-white cursor-pointer whitespace-nowrap shrink-0 ${
-                imSheetOpen ? 'crystal-3d-btn-active' : ''
-              }`}
-              style={
-                !imSheetOpen
-                  ? { background: 'linear-gradient(155deg, rgba(15,23,42,0.82), rgba(2,6,23,0.74))' }
-                  : undefined
-              }
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-amber-300" />
-              <span className="hidden sm:inline">Player</span>
-            </button>
-
-            {onSwitchToVertical && (
-              <button
-                type="button"
-                onClick={onSwitchToVertical}
-                aria-label="Switch to Vertical channel view"
-                className="crystal-3d-btn h-9 px-3 rounded-full flex items-center gap-1.5 text-[10.5px] font-black text-white cursor-pointer whitespace-nowrap shrink-0"
-                style={{
-                  background: 'linear-gradient(155deg, rgba(15,23,42,0.82), rgba(2,6,23,0.74))',
-                }}
-              >
-                <Grid2x2 className="w-3.5 h-3.5 text-cyan-300" />
-                <span className="hidden md:inline">Vertical</span>
-              </button>
-            )}
-          </div>
+            <Volume2 className="w-4 h-4 mx-icon-shadow" />
+          </button>
         </div>
       )}
 
-      {/* ==================== iMPLAYER PRO QUICK SETTINGS SHEET ==================== */}
+      {/* ==================== UNIFIED TRANSPARENT PLAYER SETTINGS SHEET (EPG · ENGINE · AUDIO) ==================== */}
       {!screenLocked && imSheetOpen && (
         <div
           data-testid="implayer-settings-sheet"
           onClick={(e) => e.stopPropagation()}
-          className="menu-glass-shell absolute top-14 right-3 z-40 w-[300px] sm:w-[340px] max-h-[68%] overflow-y-auto crystal-scroll rounded-3xl p-3.5 text-white"
+          className="absolute bottom-[68px] right-2.5 sm:right-3.5 z-40 w-[290px] sm:w-[332px] max-h-[76%] overflow-y-auto crystal-scroll rounded-3xl p-3.5 text-white border shadow-[0_24px_56px_rgba(45,12,72,0.52)]"
+          style={{
+            background: activeTheme.panelBg,
+            borderColor: activeTheme.panelBorder,
+            backdropFilter: 'blur(20px) saturate(185%)',
+            WebkitBackdropFilter: 'blur(20px) saturate(185%)',
+          }}
         >
-          <div className="flex items-center justify-between pb-2 border-b border-white/20">
-            <div>
-              <div className="text-xs font-black uppercase tracking-wider text-amber-200">
-                IPTV Player · Zero-Buffer
+          {/* Sheet Header + Round Close Orb */}
+          <div className="flex items-center justify-between pb-2.5 border-b border-white/15">
+            <div className="min-w-0">
+              <div className="text-xs font-extrabold tracking-wide text-white truncate">
+                {title}
               </div>
-              <div className="text-[10px] font-semibold text-white/75">
-                Decoder · Buffer · Format · Audio Sync
+              <div className="text-[10px] font-semibold text-amber-200/90 tabular-nums">
+                {typeof channelNumber === 'number' ? `CH ${String(channelNumber).padStart(2, '0')} · ` : ''}
+                {activeEngine}
+                {videoQuality ? ` · ${videoQuality}` : ''} · {decoderId} · {activeRatio}
+                {usingFallback ? ' · Mirror' : ''}
               </div>
             </div>
             <button
               type="button"
               onClick={() => setImSheetOpen(false)}
               aria-label="Close player settings"
-              className="crystal-3d-btn w-7 h-7 rounded-full flex items-center justify-center cursor-pointer"
+              className="w-8 h-8 rounded-full vision-3d-orb flex items-center justify-center text-white cursor-pointer shrink-0"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          <div className="mt-2.5 space-y-2.5 text-[11px]">
-            <div>
-              <div className="text-[10px] font-extrabold uppercase tracking-wider text-cyan-200 mb-1">
-                Buffer Mode (Zero-Buffer)
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {IMPLAYER_BUFFERS.map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => {
-                      setBufferMode(mode);
-                      onToast?.(`Buffer Mode · ${mode}`);
-                    }}
-                    className={`crystal-3d-btn h-7 px-2.5 rounded-full text-[10px] font-black cursor-pointer whitespace-nowrap ${
-                      bufferMode === mode ? 'crystal-3d-btn-active text-amber-200' : 'text-white/90'
+          {/* 3 Round Transparent Tab Orbs inside Settings (EPG · Engine · Audio) */}
+          <div className="mt-2.5 flex items-center justify-around gap-2 pb-2.5 border-b border-white/15">
+            {(
+              [
+                { id: 'epg', label: 'EPG Guide', icon: <Tv className="w-3.5 h-3.5" /> },
+                { id: 'engine', label: 'Video', icon: <Cpu className="w-3.5 h-3.5" /> },
+                { id: 'audio', label: 'Audio/CC', icon: <Headphones className="w-3.5 h-3.5" /> },
+              ] as const
+            ).map((tab) => {
+              const active = settingsTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setSettingsTab(tab.id)}
+                  aria-pressed={active}
+                  className="flex flex-col items-center gap-1 cursor-pointer"
+                >
+                  <span
+                    className={`w-9 h-9 rounded-full flex items-center justify-center transition-all ${
+                      active ? 'vision-3d-orb-active text-white' : 'vision-3d-orb text-white/85'
                     }`}
                   >
-                    {mode}
+                    {tab.icon}
+                  </span>
+                  <span
+                    className={`text-[10px] font-bold ${
+                      active ? 'text-amber-200' : 'text-white/75'
+                    }`}
+                  >
+                    {tab.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* TAB 1: EPG PROGRAM GUIDE & CHANNEL INFO (Moved cleanly out of main video stage!) */}
+          {settingsTab === 'epg' && (
+            <div className="mt-3 space-y-2.5 text-xs">
+              <div className="rounded-2xl bg-white/8 border border-white/15 p-3 space-y-1.5">
+                <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-amber-200">
+                  <span>Now Playing</span>
+                  <span className="text-rose-300">{badgeText}</span>
+                </div>
+                <div className="text-xs font-extrabold text-white leading-snug">
+                  {nowPlaying || title}
+                </div>
+                {subtitle && (
+                  <div className="text-[10.5px] font-medium text-white/70">{subtitle}</div>
+                )}
+                {typeof epgProgress === 'number' && (
+                  <div className="pt-1">
+                    <div className="w-full h-1.5 rounded-full bg-white/15 overflow-hidden">
+                      <div
+                        className="h-full rounded-full neon-progress-fill"
+                        style={{ width: `${Math.max(5, Math.min(100, epgProgress))}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+                {nextUp && (
+                  <div className="pt-1 text-[10.5px] font-semibold text-cyan-200/90">
+                    Next Up: {nextUp}
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBgPlay((b) => !b);
+                    onToast?.(!bgPlay ? 'Background Lock-Play ON' : 'Background Lock-Play OFF');
+                  }}
+                  className="w-full px-2.5 py-2 rounded-xl hover:bg-white/10 flex items-center justify-between cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2 font-semibold">
+                    <Headphones className="w-3.5 h-3.5 text-emerald-300" />
+                    <span>Background Lock-Play</span>
+                  </span>
+                  <span className="font-mono text-[11px] font-bold text-amber-300">
+                    {bgPlay ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+
+                {onSwitchToVertical && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setImSheetOpen(false);
+                      onSwitchToVertical();
+                    }}
+                    className="w-full px-2.5 py-2 rounded-xl hover:bg-white/10 flex items-center justify-between cursor-pointer"
+                  >
+                    <span className="inline-flex items-center gap-2 font-semibold">
+                      <Grid2x2 className="w-3.5 h-3.5 text-cyan-300" />
+                      <span>3D Channel Grid View</span>
+                    </span>
+                    <ChevronRight className="w-3.5 h-3.5 text-white/70" />
                   </button>
-                ))}
+                )}
               </div>
             </div>
+          )}
 
-            <div className="grid grid-cols-2 gap-2">
+          {/* TAB 2: VIDEO DECODER, ASPECT RATIO, BUFFER, FORMAT & USER-AGENT */}
+          {settingsTab === 'engine' && (
+            <div className="mt-3 space-y-3 text-[11px]">
+              {/* Hardware / Software Decoder */}
               <div>
-                <div className="text-[10px] font-extrabold uppercase tracking-wider text-cyan-200 mb-1">
-                  Stream Format
+                <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-200 mb-1.5">
+                  Decoder Engine
                 </div>
-                <div className="flex flex-col gap-1">
+                <div className="grid grid-cols-3 gap-1.5">
+                  {IMPLAYER_DECODERS.map((dec) => {
+                    const active = decoderId === dec.id;
+                    return (
+                      <button
+                        key={dec.id}
+                        type="button"
+                        onClick={() => applyDecoder(dec.id)}
+                        className={`w-12 h-12 mx-auto rounded-full font-mono text-[11px] font-extrabold flex items-center justify-center cursor-pointer ${
+                          active ? 'vision-3d-orb-active text-white' : 'vision-3d-orb text-white/85'
+                        }`}
+                      >
+                        {dec.short}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Aspect Ratio */}
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-200 mb-1.5">
+                  Aspect Ratio ({activeRatio})
+                </div>
+                <div className="space-y-0.5">
+                  {IMPLAYER_RATIOS.map((r) => {
+                    const active = activeRatio === r;
+                    return (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => applyAspect(r)}
+                        className={`w-full px-2.5 py-1.5 rounded-xl flex items-center justify-between cursor-pointer transition-colors ${
+                          active ? 'bg-white/20 text-amber-200 font-bold' : 'hover:bg-white/10 text-white/85'
+                        }`}
+                      >
+                        <span>{r}</span>
+                        {active && <Check className="w-3.5 h-3.5 text-amber-300" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Instant-Zap Buffer Mode */}
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-200 mb-1.5">
+                  Instant-Zap Buffer
+                </div>
+                <div className="space-y-0.5">
+                  {IMPLAYER_BUFFERS.map((mode) => {
+                    const active = bufferMode === mode;
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => {
+                          setBufferMode(mode);
+                          onToast?.(`Buffer · ${mode}`);
+                        }}
+                        className={`w-full px-2.5 py-1.5 rounded-xl flex items-center justify-between cursor-pointer ${
+                          active ? 'bg-white/20 text-amber-200 font-bold' : 'hover:bg-white/10 text-white/85'
+                        }`}
+                      >
+                        <span>{mode}</span>
+                        {active && <Check className="w-3.5 h-3.5 text-amber-300" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Stream Format & User-Agent */}
+              <div className="grid grid-cols-2 gap-2 pt-1 border-t border-white/15">
+                <div className="space-y-1">
+                  <div className="text-[10px] font-bold uppercase text-cyan-200">Format</div>
                   {IMPLAYER_STREAM_FORMATS.map((fmt) => (
                     <button
                       key={fmt}
                       type="button"
                       onClick={() => {
                         setStreamFormat(fmt);
-                        onToast?.(`Stream Format · ${fmt}`);
+                        onToast?.(`Format · ${fmt}`);
                       }}
-                      className={`crystal-3d-btn h-7 px-2.5 rounded-full text-[10px] font-black cursor-pointer whitespace-nowrap ${
-                        streamFormat === fmt ? 'crystal-3d-btn-active text-amber-200' : 'text-white/90'
+                      className={`w-full px-2 py-1 rounded-xl text-left text-[10.5px] cursor-pointer ${
+                        streamFormat === fmt ? 'bg-white/20 text-amber-200 font-bold' : 'hover:bg-white/10 text-white/80'
                       }`}
                     >
                       {fmt}
                     </button>
                   ))}
                 </div>
-              </div>
-
-              <div>
-                <div className="text-[10px] font-extrabold uppercase tracking-wider text-cyan-200 mb-1">
-                  Audio Delay
-                </div>
-                <div className="grid grid-cols-2 gap-1">
-                  {IMPLAYER_AUDIO_DELAYS.map((d) => (
+                <div className="space-y-1">
+                  <div className="text-[10px] font-bold uppercase text-cyan-200">User-Agent</div>
+                  {IMPLAYER_USER_AGENTS.map((ua) => (
                     <button
-                      key={d}
+                      key={ua}
                       type="button"
                       onClick={() => {
-                        setAudioDelay(d);
-                        onToast?.(`Audio Sync · ${d}`);
+                        setUserAgent(ua);
+                        onToast?.(`UA · ${ua.split('/')[0]}`);
                       }}
-                      className={`crystal-3d-btn h-7 px-1.5 rounded-full text-[10px] font-black tabular-nums cursor-pointer ${
-                        audioDelay === d ? 'crystal-3d-btn-active text-amber-200' : 'text-white/90'
+                      className={`w-full px-2 py-1 rounded-xl text-left text-[10.5px] truncate cursor-pointer ${
+                        userAgent === ua ? 'bg-white/20 text-amber-200 font-bold' : 'hover:bg-white/10 text-white/80'
                       }`}
                     >
-                      {d}
+                      {ua.split('/')[0]}
                     </button>
                   ))}
                 </div>
               </div>
             </div>
+          )}
 
-            <div>
-              <div className="text-[10px] font-extrabold uppercase tracking-wider text-cyan-200 mb-1">
-                User-Agent Preset
+          {/* TAB 3: AUDIO TRACK, AUDIO DELAY, SUBTITLES & VOD SPEED */}
+          {settingsTab === 'audio' && (
+            <div className="mt-3 space-y-3 text-[11px]">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-200 mb-1">
+                  Audio Track
+                </div>
+                <div className="space-y-0.5">
+                  {IMPLAYER_AUDIO_TRACKS.map((tr) => {
+                    const active = audioTrack === tr;
+                    return (
+                      <button
+                        key={tr}
+                        type="button"
+                        onClick={() => {
+                          setAudioTrack(tr);
+                          onToast?.(`Audio · ${tr}`);
+                        }}
+                        className={`w-full px-2.5 py-1.5 rounded-xl flex items-center justify-between cursor-pointer ${
+                          active ? 'bg-white/20 text-amber-200 font-bold' : 'hover:bg-white/10 text-white/85'
+                        }`}
+                      >
+                        <span>{tr}</span>
+                        {active && <Check className="w-3.5 h-3.5 text-amber-300" />}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                {IMPLAYER_USER_AGENTS.map((ua) => (
-                  <button
-                    key={ua}
-                    type="button"
-                    onClick={() => {
-                      setUserAgent(ua);
-                      onToast?.(`User-Agent · ${ua.split('/')[0]}`);
-                    }}
-                    className={`crystal-3d-btn h-7 px-2 rounded-full text-[9.5px] font-black truncate cursor-pointer ${
-                      userAgent === ua ? 'crystal-3d-btn-active text-amber-200' : 'text-white/90'
-                    }`}
-                  >
-                    {ua.split('/')[0]}
-                  </button>
-                ))}
-              </div>
-            </div>
 
-            <div className="flex items-center justify-between pt-1 border-t border-white/15">
-              <span className="text-[10px] font-bold text-white/80">
-                Audio: {audioTrack.split('·')[0].trim()} · CC: {subtitleTrack}
-              </span>
-              <span className="text-[10px] font-black text-emerald-300">
-                {decoderId} · {activeRatio}
-              </span>
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-200 mb-1.5">
+                  Audio Sync Delay
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {IMPLAYER_AUDIO_DELAYS.map((d) => {
+                    const active = audioDelay === d;
+                    return (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => {
+                          setAudioDelay(d);
+                          onToast?.(`Audio Delay · ${d}`);
+                        }}
+                        className={`w-11 h-11 mx-auto rounded-full font-mono text-[9.5px] font-extrabold flex items-center justify-center cursor-pointer tabular-nums ${
+                          active ? 'vision-3d-orb-active text-white' : 'vision-3d-orb text-white/85'
+                        }`}
+                      >
+                        {d}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-200 mb-1">
+                  Subtitles / CC
+                </div>
+                <div className="space-y-0.5">
+                  {IMPLAYER_SUBTITLES.map((sub) => {
+                    const active = subtitleTrack === sub;
+                    return (
+                      <button
+                        key={sub}
+                        type="button"
+                        onClick={() => {
+                          setSubtitleTrack(sub);
+                          onToast?.(`Subtitles · ${sub}`);
+                        }}
+                        className={`w-full px-2.5 py-1.5 rounded-xl flex items-center justify-between cursor-pointer ${
+                          active ? 'bg-white/20 text-amber-200 font-bold' : 'hover:bg-white/10 text-white/85'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-1.5">
+                          <Subtitles className="w-3.5 h-3.5 text-emerald-300" />
+                          <span>{sub}</span>
+                        </span>
+                        {active && <Check className="w-3.5 h-3.5 text-amber-300" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {!isLive && (
+                <div>
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-200 mb-1.5">
+                    Playback Speed
+                  </div>
+                  <div className="grid grid-cols-5 gap-1">
+                    {[0.75, 1, 1.25, 1.5, 2].map((sp) => (
+                      <button
+                        key={sp}
+                        type="button"
+                        onClick={() => applySpeed(sp)}
+                        className={`w-10 h-10 mx-auto rounded-full font-mono text-[10px] font-extrabold flex items-center justify-center cursor-pointer ${
+                          speed === sp ? 'vision-3d-orb-active text-white' : 'vision-3d-orb text-white/85'
+                        }`}
+                      >
+                        {sp}x
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
-          </div>
+          )}
         </div>
       )}
 
-      {/* ==================== BOTTOM OVERLAY SLOT (HORIZONTAL 3D CHANNEL WHEEL) + MX DOCK ==================== */}
+      {/* ==================== BOTTOM-CORNER FLOATING 3D CHANNEL SCROLLING WHEEL ==================== */}
+      {/* Compact bottom-right corner dock — NEVER blocks center video; Double-Tap toggles show/hide */}
+      {!screenLocked && showChannelWheel && bottomOverlay && (
+        <div
+          data-testid="bottom-corner-channel-wheel"
+          onClick={(e) => {
+            e.stopPropagation();
+            resetWheelAutoHide();
+          }}
+          onPointerDown={() => resetWheelAutoHide()}
+          className="absolute bottom-[78px] sm:bottom-[84px] right-2 sm:right-3 z-30 w-[260px] sm:w-[350px] h-[88px] sm:h-[98px] rounded-[24px] px-1.5 py-1 border shadow-[0_14px_34px_rgba(45,12,72,0.38)] overflow-hidden"
+          style={{
+            background: activeTheme.panelBg,
+            borderColor: activeTheme.panelBorder,
+            backdropFilter: 'blur(14px) saturate(175%)',
+            WebkitBackdropFilter: 'blur(14px) saturate(175%)',
+          }}
+        >
+          {bottomOverlay}
+        </div>
+      )}
+
+      {/* ==================== PURE YOUTUBE-PRO TRANSPARENT ROUND-ORB BOTTOM HUD (ZERO TOP BOX · ZERO CAPSULES!) ==================== */}
       {!screenLocked && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className={`absolute inset-x-0 bottom-0 z-20 flex flex-col gap-1.5 px-2.5 pb-2.5 pt-2 transition-opacity duration-250 ${
-            showHud || showChannelWheel ? 'opacity-100' : 'opacity-0 pointer-events-none'
+          className={`absolute inset-x-0 bottom-0 z-20 px-2.5 sm:px-4 pt-6 pb-2 sm:pb-3 flex flex-col gap-1.5 transition-opacity duration-200 ${
+            showHud ? 'opacity-100' : 'opacity-0 pointer-events-none'
           }`}
           style={{
-            background: showChannelWheel
-              ? 'linear-gradient(180deg, rgba(2,6,23,0) 0%, rgba(2,6,23,0.68) 24%, rgba(2,6,23,0.92) 100%)'
-              : 'linear-gradient(180deg, rgba(2,6,23,0) 0%, rgba(2,6,23,0.78) 100%)',
+            background:
+              'linear-gradient(180deg, transparent 0%, rgba(65,18,95,0.18) 45%, rgba(65,18,95,0.48) 100%)',
           }}
         >
-          {/* Optional Docked Horizontal 3D CoverFlow Channel Wheel */}
-          {showChannelWheel && bottomOverlay && (
-            <div className="w-full h-[126px] sm:h-[148px] shrink-0">{bottomOverlay}</div>
-          )}
+          {/* Ultra-Slim Neon Progress / Live Strip (Direct over video — ZERO backing box!) */}
+          <div className="flex items-center gap-2 mx-icon-shadow">
+            <span className="text-[10.5px] font-bold text-white/95 truncate max-w-[44%]">
+              {title}
+            </span>
 
-          {/* MX Player + iMPlayer 3D HD Crystal Control Bar */}
-          <div
-            className="crystal-glass rounded-2xl px-2.5 py-2 flex flex-col gap-1.5"
-            style={{
-              background:
-                'linear-gradient(160deg, rgba(15,23,42,0.86) 0%, rgba(2,6,23,0.82) 100%)',
-            }}
-          >
-            {!isLive && duration > 0 && (
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-bold text-white tabular-nums">
-                  {formatSec(currentTime)}
-                </span>
+            <div className="relative flex-1 flex items-center h-3.5">
+              <div className="w-full h-[3px] rounded-full bg-white/30 relative">
+                <div
+                  className="h-full rounded-full neon-progress-fill transition-[width] duration-100"
+                  style={{ width: isLive ? '100%' : `${progressPercent}%` }}
+                />
+                <span
+                  className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full neon-progress-thumb pointer-events-none"
+                  style={{ left: isLive ? '100%' : `${progressPercent}%` }}
+                  aria-hidden="true"
+                />
+              </div>
+              {!isLive && duration > 0 && (
                 <input
                   type="range"
                   min={0}
@@ -1061,208 +1813,207 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({
                     if (v) v.currentTime = Number(e.target.value);
                   }}
                   aria-label="Seek timeline"
-                  className="flex-1 h-1.5 accent-amber-300 cursor-pointer"
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                 />
-                <span className="text-[10px] font-bold text-cyan-100 tabular-nums">
-                  {formatSec(duration)}
-                </span>
-              </div>
+              )}
+            </div>
+
+            {isLive ? (
+              <span className="inline-flex items-center gap-1 text-[10px] font-mono font-extrabold text-rose-400 shrink-0">
+                <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
+                <span>LIVE</span>
+              </span>
+            ) : (
+              <span className="text-[10px] font-mono font-semibold text-white/95 tabular-nums shrink-0">
+                {formatSec(currentTime)} / {formatSec(duration)}
+              </span>
             )}
+          </div>
 
-            <div className="flex items-center justify-between gap-1.5 overflow-x-auto no-scrollbar">
-              {/* Left Transport Group (MX Lock + CH-/Seek + Play + CH+/Seek + Volume) */}
-              <div className="flex items-center gap-1.5 shrink-0">
+          {/* 3-ZONE 100% ROUND TRANSPARENT CRYSTAL ORBS (EXACTLY MATCHING YOUTUBE PRO PLAYER!) */}
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 sm:gap-2 text-white">
+            {/* LEFT WING: Lock · Favorite · Mute · Grid */}
+            <div className="flex items-center justify-start gap-1.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setScreenLocked(true);
+                  setImSheetOpen(false);
+                  onToast?.('Screen Locked');
+                }}
+                aria-label="Lock screen"
+                title="Lock screen"
+                className="w-8 h-8 sm:w-9 sm:h-9 vision-3d-orb flex items-center justify-center text-white cursor-pointer shrink-0"
+              >
+                <Lock className="w-3.5 h-3.5 mx-icon-shadow" />
+              </button>
+
+              {onToggleFavorite && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setScreenLocked(true);
-                    setImSheetOpen(false);
-                    onToast?.('MX Screen Lock Enabled');
-                  }}
-                  aria-label="Lock screen"
-                  title="MX Screen Lock"
-                  className="crystal-3d-btn w-9 h-9 rounded-full flex items-center justify-center text-white cursor-pointer shrink-0"
-                >
-                  <Lock className="w-3.5 h-3.5 text-amber-200" />
-                </button>
-
-                {isLive && onPrevChannel ? (
-                  <button
-                    type="button"
-                    onClick={onPrevChannel}
-                    aria-label="Previous channel"
-                    className="crystal-3d-btn w-9 h-9 rounded-full flex items-center justify-center text-white cursor-pointer shrink-0"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => seekBy(-10)}
-                    aria-label="Rewind 10 seconds"
-                    className="crystal-3d-btn w-9 h-9 rounded-full flex items-center justify-center text-white cursor-pointer shrink-0"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={togglePlay}
-                  aria-label={playing ? 'Pause playback' : 'Play stream'}
-                  className="crystal-3d-btn crystal-3d-btn-active w-10 h-10 rounded-full flex items-center justify-center text-white cursor-pointer shrink-0"
-                  style={{
-                    background:
-                      'radial-gradient(circle at 30% 24%, rgba(250,204,21,0.92), rgba(234,88,12,0.88))',
-                  }}
-                >
-                  {playing ? (
-                    <Pause className="w-4 h-4 fill-white" />
-                  ) : (
-                    <Play className="w-4 h-4 ml-0.5 fill-white" />
-                  )}
-                </button>
-
-                {isLive && onNextChannel ? (
-                  <button
-                    type="button"
-                    onClick={onNextChannel}
-                    aria-label="Next channel"
-                    className="crystal-3d-btn w-9 h-9 rounded-full flex items-center justify-center text-white cursor-pointer shrink-0"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => seekBy(10)}
-                    aria-label="Forward 10 seconds"
-                    className="crystal-3d-btn w-9 h-9 rounded-full flex items-center justify-center text-white cursor-pointer shrink-0"
-                  >
-                    <RotateCw className="w-3.5 h-3.5" />
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={toggleMute}
-                  aria-label={muted ? 'Unmute' : 'Mute'}
-                  className="crystal-3d-btn w-9 h-9 rounded-full flex items-center justify-center text-white cursor-pointer shrink-0"
-                >
-                  {muted ? (
-                    <VolumeX className="w-4 h-4 text-rose-200" />
-                  ) : (
-                    <Volume2 className="w-4 h-4 text-cyan-200" />
-                  )}
-                </button>
-
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  step={5}
-                  value={muted ? 0 : volume}
-                  onChange={(e) => {
-                    applyVolumePct(Number(e.target.value));
-                    flashSideMeter('volume');
-                  }}
-                  aria-label="Volume slider"
-                  className="hidden lg:block w-14 h-1 accent-cyan-300 cursor-pointer"
-                />
-              </div>
-
-              {/* Right MX + iMPlayer Pro Controls (All 3D HD Crystal Orbs/Pills) */}
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleCycleDecoder}
-                  aria-label={`Cycle decoder (${decoderId})`}
-                  className="crystal-3d-btn h-8 px-2.5 rounded-full flex items-center gap-1 text-[10.5px] font-black text-amber-100 cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <Cpu className="w-3.5 h-3.5 text-amber-300" />
-                  <span>{decoderId}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleCycleAspect}
-                  aria-label={`Cycle aspect ratio (${activeRatio})`}
-                  className="crystal-3d-btn h-8 px-2.5 rounded-full text-[10.5px] font-black text-cyan-100 cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  {activeRatio}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleCycleAudioTrack}
-                  aria-label={`Cycle audio track (${audioTrack})`}
-                  title={`Audio: ${audioTrack}`}
-                  className="crystal-3d-btn h-8 px-2.5 rounded-full flex items-center gap-1 text-[10.5px] font-black text-white cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <Music2 className="w-3.5 h-3.5 text-pink-300" />
-                  <span className="hidden md:inline">{audioTrack.split('·')[0].trim()}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleCycleSubtitles}
-                  aria-label={`Cycle subtitles (${subtitleTrack})`}
-                  title={`Subtitles: ${subtitleTrack}`}
-                  className={`crystal-3d-btn h-8 px-2.5 rounded-full flex items-center gap-1 text-[10.5px] font-black text-white cursor-pointer whitespace-nowrap shrink-0 ${
-                    subtitleTrack !== 'Off' ? 'crystal-3d-btn-active' : ''
+                  onClick={onToggleFavorite}
+                  aria-label={isFavorite ? 'Remove channel from favorites' : 'Add channel to favorites'}
+                  title={isFavorite ? 'Favorited' : 'Favorite'}
+                  className={`w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center cursor-pointer shrink-0 ${
+                    isFavorite ? 'vision-3d-orb-active text-rose-300' : 'vision-3d-orb text-white'
                   }`}
                 >
-                  <Subtitles className="w-3.5 h-3.5 text-emerald-300" />
-                  <span className="hidden xl:inline">{subtitleTrack === 'Off' ? 'CC' : subtitleTrack}</span>
-                </button>
-
-                {!isLive && (
-                  <button
-                    type="button"
-                    onClick={cycleSpeed}
-                    aria-label={`Playback speed ${speed}x`}
-                    className="crystal-3d-btn h-8 px-2.5 rounded-full text-[10.5px] font-black text-purple-100 cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    {speed}x
-                  </button>
-                )}
-
-                {onToggleChannelWheel && (
-                  <button
-                    type="button"
-                    onClick={onToggleChannelWheel}
-                    aria-label={showChannelWheel ? 'Hide 3D channel wheel' : 'Show 3D channel wheel'}
-                    className={`crystal-3d-btn h-8 px-3 rounded-full flex items-center gap-1 text-[10.5px] font-black text-white cursor-pointer whitespace-nowrap shrink-0 ${
-                      showChannelWheel ? 'crystal-3d-btn-active text-amber-200' : ''
+                  <Heart
+                    className={`w-3.5 h-3.5 mx-icon-shadow ${
+                      isFavorite ? 'fill-rose-400 text-rose-300' : ''
                     }`}
-                  >
-                    <Layers className="w-3.5 h-3.5 text-amber-300" />
-                    <span className="hidden sm:inline">Channels</span>
-                  </button>
+                  />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={toggleMute}
+                aria-label={muted ? 'Unmute' : 'Mute'}
+                title={muted ? 'Unmute' : 'Mute'}
+                className="w-8 h-8 sm:w-9 sm:h-9 vision-3d-orb flex items-center justify-center text-white cursor-pointer shrink-0"
+              >
+                {muted ? (
+                  <VolumeX className="w-3.5 h-3.5 text-rose-200 mx-icon-shadow" />
+                ) : (
+                  <Volume2 className="w-3.5 h-3.5 text-cyan-200 mx-icon-shadow" />
                 )}
+              </button>
 
+              {onSwitchToVertical && (
                 <button
                   type="button"
-                  onClick={toggleNativePip}
-                  aria-label="Picture-in-Picture"
-                  className="crystal-3d-btn w-8 h-8 rounded-full flex items-center justify-center text-white cursor-pointer shrink-0"
+                  onClick={onSwitchToVertical}
+                  aria-label="Switch to Vertical channel view"
+                  title="3D Channel Grid"
+                  className="hidden sm:flex w-9 h-9 vision-3d-orb items-center justify-center text-white cursor-pointer shrink-0"
                 >
-                  <PictureInPicture2 className="w-3.5 h-3.5" />
+                  <Grid2x2 className="w-3.5 h-3.5 text-cyan-200 mx-icon-shadow" />
                 </button>
+              )}
+            </div>
 
+            {/* DEAD-CENTER TRANSPORT: Prev · Play/Pause · Next */}
+            <div className="flex items-center justify-center gap-1.5 sm:gap-2 shrink-0">
+              {isLive && onPrevChannel ? (
                 <button
                   type="button"
-                  onClick={toggleFullscreen}
-                  aria-label={isTheaterFs ? 'Exit fullscreen' : 'Enter fullscreen'}
-                  className="crystal-3d-btn w-8 h-8 rounded-full flex items-center justify-center text-white cursor-pointer shrink-0"
+                  onClick={onPrevChannel}
+                  aria-label="Previous channel"
+                  title="Previous Channel"
+                  className="w-8 h-8 sm:w-9 sm:h-9 vision-3d-orb flex items-center justify-center text-white cursor-pointer"
                 >
-                  {isTheaterFs ? (
-                    <Minimize2 className="w-3.5 h-3.5" />
-                  ) : (
-                    <Maximize2 className="w-3.5 h-3.5" />
-                  )}
+                  <ChevronLeft className="w-4 h-4 mx-icon-shadow" />
                 </button>
-              </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => seekBy(-10)}
+                  aria-label="Rewind 10 seconds"
+                  title="-10s"
+                  className="w-8 h-8 sm:w-9 sm:h-9 vision-3d-orb flex items-center justify-center text-white cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 mx-icon-shadow" />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={togglePlay}
+                aria-label={playing ? 'Pause playback' : 'Play stream'}
+                className="w-10 h-10 sm:w-11 sm:h-11 vision-3d-orb-active flex items-center justify-center text-white cursor-pointer"
+              >
+                {playing ? (
+                  <Pause className="w-[18px] h-[18px] fill-current mx-icon-shadow" />
+                ) : (
+                  <Play className="w-[18px] h-[18px] fill-current ml-0.5 mx-icon-shadow" />
+                )}
+              </button>
+
+              {isLive && onNextChannel ? (
+                <button
+                  type="button"
+                  onClick={onNextChannel}
+                  aria-label="Next channel"
+                  title="Next Channel"
+                  className="w-8 h-8 sm:w-9 sm:h-9 vision-3d-orb flex items-center justify-center text-white cursor-pointer"
+                >
+                  <ChevronRight className="w-4 h-4 mx-icon-shadow" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => seekBy(10)}
+                  aria-label="Forward 10 seconds"
+                  title="+10s"
+                  className="w-8 h-8 sm:w-9 sm:h-9 vision-3d-orb flex items-center justify-center text-white cursor-pointer"
+                >
+                  <RotateCw className="w-3.5 h-3.5 mx-icon-shadow" />
+                </button>
+              )}
+            </div>
+
+            {/* RIGHT WING: Corner Channel Wheel · Settings (EPG/Decoder/Audio) · Ratio · PiP · Fullscreen */}
+            <div className="flex items-center justify-end gap-1.5 min-w-0">
+              {onToggleChannelWheel && (
+                <button
+                  type="button"
+                  onClick={onToggleChannelWheel}
+                  aria-label={showChannelWheel ? 'Hide 3D channel wheel' : 'Show 3D channel wheel'}
+                  title="Channel Wheel (or Double-Tap video)"
+                  className={`w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center cursor-pointer shrink-0 ${
+                    showChannelWheel ? 'vision-3d-orb-active text-amber-200' : 'vision-3d-orb text-white'
+                  }`}
+                >
+                  <Layers className="w-3.5 h-3.5 mx-icon-shadow" />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setImSheetOpen((o) => !o)}
+                aria-label="Player settings"
+                title="Settings (EPG, Decoder, Aspect, Audio, Subtitles)"
+                className={`w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center cursor-pointer shrink-0 ${
+                  imSheetOpen ? 'vision-3d-orb-active text-amber-200' : 'vision-3d-orb text-white'
+                }`}
+              >
+                <Settings className="w-3.5 h-3.5 mx-icon-shadow" />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCycleAspect}
+                aria-label={`Cycle aspect ratio (${activeRatio})`}
+                title={`Aspect: ${activeRatio}`}
+                className="hidden sm:flex w-9 h-9 vision-3d-orb items-center justify-center text-white cursor-pointer shrink-0"
+              >
+                <Scaling className="w-3.5 h-3.5 mx-icon-shadow" />
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleNativePip}
+                aria-label="Picture-in-Picture"
+                title="Picture-in-Picture"
+                className="hidden md:flex w-9 h-9 vision-3d-orb items-center justify-center text-white cursor-pointer shrink-0"
+              >
+                <PictureInPicture2 className="w-3.5 h-3.5 mx-icon-shadow" />
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleFullscreen}
+                aria-label={isTheaterFs ? 'Exit fullscreen' : 'Enter fullscreen'}
+                title={isTheaterFs ? 'Exit Fullscreen' : 'Fullscreen'}
+                className="w-8 h-8 sm:w-9 sm:h-9 vision-3d-orb flex items-center justify-center text-white cursor-pointer shrink-0"
+              >
+                {isTheaterFs ? (
+                  <Minimize className="w-3.5 h-3.5 mx-icon-shadow" />
+                ) : (
+                  <Maximize className="w-3.5 h-3.5 mx-icon-shadow" />
+                )}
+              </button>
             </div>
           </div>
         </div>

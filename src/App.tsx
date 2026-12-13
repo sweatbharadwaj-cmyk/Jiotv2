@@ -31,6 +31,11 @@ import {
   signInWithGoogleYouTube,
   signOutGoogleYouTube,
 } from './services/googleYouTubeAuth';
+import {
+  APP_THEME_500_STORAGE_KEY,
+  DEFAULT_CRYSTAL_THEME_500,
+  getCrystalTheme500ById,
+} from './utils/themeCatalog';
 
 const STORAGE_KEY = 'stv_plus_crystal_prefs_v4';
 
@@ -149,6 +154,26 @@ const LuxuryMenuCommandIcon: React.FC<{ size?: number }> = ({ size = 21 }) => (
 
 export function App() {
   const [prefs, setPrefs] = useState<SavedPrefs>(loadPrefs);
+  const [appTheme500Id, setAppTheme500Id] = useState<string>(() => {
+    try {
+      return localStorage.getItem(APP_THEME_500_STORAGE_KEY) || DEFAULT_CRYSTAL_THEME_500.id;
+    } catch {
+      return DEFAULT_CRYSTAL_THEME_500.id;
+    }
+  });
+  const activeCrystalTheme = useMemo(
+    () => getCrystalTheme500ById(appTheme500Id),
+    [appTheme500Id]
+  );
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(APP_THEME_500_STORAGE_KEY, appTheme500Id);
+    } catch {
+      // ignore storage errors
+    }
+  }, [appTheme500Id]);
+
   const [mode, setMode] = useState<AppMode>(() => {
     if (typeof window !== 'undefined') {
       const m = new URLSearchParams(window.location.search).get('mode')?.toUpperCase();
@@ -602,9 +627,9 @@ export function App() {
   const theme: GlassThemeSpec =
     GLASS_THEMES.find((g) => g.id === prefs.themeId) || GLASS_THEMES[0];
   const accent =
-    prefs.pillAccentIdx === 0 ? theme.accent : PILL_ACCENTS[prefs.pillAccentIdx].c2;
+    prefs.pillAccentIdx === 0 ? activeCrystalTheme.accent : PILL_ACCENTS[prefs.pillAccentIdx].c2;
   const centeredTile = HOME_TILES[selectedTileIdx];
-  const wash = TILE_AMBIENT_WASH[centeredTile.id] || TILE_AMBIENT_WASH.YTTV;
+  const wash = activeCrystalTheme.homeWash || TILE_AMBIENT_WASH[centeredTile.id] || TILE_AMBIENT_WASH.YTTV;
 
   // Unified Mobile + Portrait Tablet detection so phones AND tablets render ideally
   const isPortrait = winSize.h > winSize.w * 1.06 && winSize.w < 900;
@@ -625,6 +650,7 @@ export function App() {
 
   return (
     <div
+      data-app-theme={activeCrystalTheme.id}
       className={
         mode === 'YTTV'
           ? 'w-full min-h-screen relative'
@@ -637,14 +663,14 @@ export function App() {
 
       {mode === 'HOME' ? (
         <div className="relative w-full h-full flex flex-col overflow-hidden">
-          {/* Multi-Layer Dynamic Jewel Backdrop — Shifts Seamlessly with Active Wheel Icon Color */}
+          {/* Multi-Layer Radiant 500-Theme Crystal Backdrop — Default #001 Crystal Violet Rose (ZERO black!) */}
           <div
             className="absolute inset-0 transition-all duration-500"
             style={{
               background: `
-                radial-gradient(ellipse 68% 58% at 50% 52%, ${centeredTile.c1}66 0%, transparent 66%),
-                radial-gradient(ellipse 52% 48% at 80% 18%, ${centeredTile.c2}44 0%, transparent 64%),
-                radial-gradient(ellipse 84% 76% at 50% 48%, ${wash[0]} 0%, ${wash[1]} 54%, ${wash[2]} 100%)
+                radial-gradient(ellipse 68% 58% at 50% 52%, ${centeredTile.c1}44 0%, transparent 66%),
+                radial-gradient(ellipse 56% 48% at 80% 18%, ${activeCrystalTheme.accent}52 0%, transparent 64%),
+                radial-gradient(ellipse 88% 80% at 50% 48%, ${wash[0]} 0%, ${wash[1]} 54%, ${wash[2]} 100%)
               `,
             }}
           />
@@ -841,6 +867,17 @@ export function App() {
           accent={accent}
           decoder={prefs.decoder}
           aspectRatio={prefs.aspectRatio}
+          activeTheme={activeCrystalTheme}
+          onSelectAppTheme={setAppTheme500Id}
+          parentalLocked={prefs.parentalLocked}
+          parentalPin={prefs.extended.parentalPin}
+          onUpdateParental={(locked, newPin) => {
+            setPrefs((p) => ({
+              ...p,
+              parentalLocked: locked,
+              extended: newPin ? { ...p.extended, parentalPin: newPin } : p.extended,
+            }));
+          }}
           onCycleAspect={cycleAspect}
           onBackHome={() => handleNavigateMode('HOME')}
           onOpenRadio={() => {
@@ -855,6 +892,7 @@ export function App() {
           mode={mode}
           portrait={isPortrait}
           accent={accent}
+          activeTheme={activeCrystalTheme}
           topWidgetsNode={
             (prefs.widgets.showTopBar ?? true) ? (
               <TopWidgetsBar
@@ -939,8 +977,8 @@ export function App() {
       )}
 
       {toast && (
-        <div className="pointer-events-none fixed top-4 left-1/2 -translate-x-1/2 z-[100]">
-          <div className="crystal-glass rounded-full px-4 py-1.5 text-xs font-extrabold text-white whitespace-nowrap">
+        <div className="pointer-events-none fixed top-[64px] sm:top-4 left-1/2 -translate-x-1/2 z-[100]">
+          <div className="crystal-glass rounded-2xl px-4 py-1.5 text-xs font-extrabold text-white whitespace-nowrap">
             {toast}
           </div>
         </div>
@@ -953,6 +991,8 @@ export function App() {
         onSwitchMode={(nextMode) => handleNavigateMode(nextMode)}
         theme={theme}
         onSelectTheme={(t) => setPrefs((p) => ({ ...p, themeId: t.id }))}
+        activeCrystalTheme={activeCrystalTheme}
+        onSelectAppTheme={setAppTheme500Id}
         pillAccentIdx={prefs.pillAccentIdx}
         onSelectPillAccent={(idx) => setPrefs((p) => ({ ...p, pillAccentIdx: idx }))}
         widgetPrefs={prefs.widgets}
@@ -976,7 +1016,8 @@ export function App() {
         onImportCustomM3u={handleImportCustomM3u}
         onResetDefaults={() => {
           setPrefs(DEFAULT_PREFS);
-          showToast('All settings restored to Crystal defaults');
+          setAppTheme500Id(DEFAULT_CRYSTAL_THEME_500.id);
+          showToast('All settings restored to Crystal Violet Rose defaults');
         }}
         googleUser={googleUser}
         googleToken={googleToken}

@@ -10,7 +10,7 @@ import {
   Play,
   RotateCcw,
   RotateCw,
-  ShieldCheck,
+  Settings,
   SkipBack,
   SkipForward,
   Sun,
@@ -120,6 +120,7 @@ export const CustomYouTubePlayer: React.FC<CustomYouTubePlayerProps> = ({
   const [controlsLocked, setControlsLocked] = useState(false);
   const [bgPlayEnabled, setBgPlayEnabled] = useState(true);
   const [showHud, setShowHud] = useState(true);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [seekRipple, setSeekRipple] = useState<string | null>(null);
   const [apiFailed, setApiFailed] = useState(false);
 
@@ -615,7 +616,7 @@ export const CustomYouTubePlayer: React.FC<CustomYouTubePlayerProps> = ({
         </div>
       ) : (
         <>
-          {/* 1-Tap Unmute Pill */}
+          {/* 1-Tap Unmute Round Orb */}
           {muted && playing && !buffering && (
             <button
               type="button"
@@ -623,15 +624,15 @@ export const CustomYouTubePlayer: React.FC<CustomYouTubePlayerProps> = ({
                 e.stopPropagation();
                 toggleMute();
               }}
-              className="crystal-poly-btn absolute top-14 right-3 z-30 rounded-full px-3.5 py-1.5 flex items-center gap-1.5 text-xs font-black text-white cursor-pointer"
-              style={{ background: 'linear-gradient(90deg, #e11d48, #f59e0b)' }}
+              aria-label="Unmute audio"
+              title="Tap for Sound"
+              className="vision-3d-orb-active absolute top-14 right-3 z-30 w-10 h-10 rounded-full flex items-center justify-center text-amber-200 cursor-pointer"
             >
-              <VolumeX className="w-4 h-4" />
-              <span>Tap for Sound</span>
+              <VolumeX className="w-4 h-4 mx-icon-shadow" />
             </button>
           )}
 
-          {/* Locked Controls Unlock Pill */}
+          {/* Locked Controls Unlock Round Orb */}
           {controlsLocked && showHud && (
             <button
               type="button"
@@ -640,15 +641,15 @@ export const CustomYouTubePlayer: React.FC<CustomYouTubePlayerProps> = ({
                 setControlsLocked(false);
                 bumpHud();
               }}
-              className="crystal-poly-btn absolute top-3 left-3 z-30 rounded-full px-3.5 py-1.5 flex items-center gap-1.5 text-xs font-black text-white cursor-pointer"
-              style={{ background: 'linear-gradient(90deg, #f59e0b, #ea580c)' }}
+              aria-label="Unlock controls"
+              title="Tap to Unlock"
+              className="vision-3d-orb-active absolute top-3 left-3 z-30 w-10 h-10 rounded-full flex items-center justify-center text-amber-200 cursor-pointer"
             >
-              <Lock className="w-3.5 h-3.5" />
-              <span>Tap to Unlock Controls</span>
+              <Lock className="w-4 h-4 mx-icon-shadow" />
             </button>
           )}
 
-          {/* Top Pro Player Header Bar */}
+          {/* Ultra-Clean Top Header — Transparent Round Orbs Only */}
           {!controlsLocked && (
             <div
               onClick={(e) => e.stopPropagation()}
@@ -656,61 +657,184 @@ export const CustomYouTubePlayer: React.FC<CustomYouTubePlayerProps> = ({
                 showHud ? 'opacity-100' : 'opacity-0 pointer-events-none'
               }`}
             >
-              <div className="flex items-center gap-2 min-w-0 max-w-[68%]">
+              <div className="flex items-center gap-2 min-w-0 max-w-[70%]">
                 <button
                   type="button"
                   onClick={togglePipMode}
-                  title="Minimize to Floating PiP (Keeps Playing)"
-                  className="crystal-orb w-9 h-9 rounded-full flex items-center justify-center text-white cursor-pointer shrink-0"
+                  aria-label="Minimize to Floating PiP"
+                  title="Minimize to Floating PiP"
+                  className="vision-3d-orb w-9 h-9 rounded-full flex items-center justify-center text-white cursor-pointer shrink-0"
                 >
-                  <ChevronLeft className="w-5 h-5" />
+                  <ChevronLeft className="w-5 h-5 mx-icon-shadow" />
                 </button>
-                <div className="crystal-glass rounded-2xl px-3 py-1.5 min-w-0">
+                <div className="min-w-0 drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
                   <div className="text-xs sm:text-sm font-black text-white truncate">{title}</div>
-                  <div className="text-[10px] font-bold text-amber-100/95 truncate">{channel}</div>
+                  <div className="text-[10px] font-bold text-white/80 truncate">{channel}</div>
                 </div>
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() => {
-                    const next = !bgPlayEnabled;
-                    setBgPlayEnabled(next);
-                    onToast?.(
-                      next
-                        ? 'Lock-Screen & Background Play ON'
-                        : 'Background Play OFF'
-                    );
-                    bumpHud();
-                  }}
-                  title="Lock-Screen & Background Audio Playback"
-                  className={`h-8 px-2.5 rounded-full flex items-center gap-1 text-[10px] font-black cursor-pointer border ${
-                    bgPlayEnabled
-                      ? 'bg-emerald-600/85 border-emerald-200 text-white'
-                      : 'bg-white/15 border-white/50 text-white/80'
-                  }`}
+                  onClick={togglePipMode}
+                  aria-label="Floating Picture-in-Picture"
+                  title="Floating Picture-in-Picture"
+                  className="vision-3d-orb w-9 h-9 rounded-full flex items-center justify-center text-white cursor-pointer"
                 >
-                  <Headphones className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Lock-Play {bgPlayEnabled ? 'ON' : 'OFF'}</span>
+                  <PictureInPicture2 className="w-4 h-4 mx-icon-shadow" />
                 </button>
 
                 <button
                   type="button"
-                  onClick={togglePipMode}
-                  title="Floating Picture-in-Picture"
-                  className="crystal-orb w-8 h-8 rounded-full flex items-center justify-center text-white cursor-pointer"
+                  onClick={() => {
+                    setSettingsOpen((s) => !s);
+                    bumpHud();
+                  }}
+                  aria-label="Player Settings"
+                  title="Quality, Speed, Aspect & Lock-Play"
+                  className={`w-9 h-9 rounded-full flex items-center justify-center text-white cursor-pointer ${
+                    settingsOpen ? 'vision-3d-orb-active text-amber-200' : 'vision-3d-orb'
+                  }`}
                 >
-                  <PictureInPicture2 className="w-4 h-4" />
+                  <Settings className="w-4 h-4 mx-icon-shadow" />
                 </button>
+              </div>
+            </div>
+          )}
 
-                <div
-                  className="crystal-poly-btn hidden md:flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-black text-white"
-                  style={{ background: 'linear-gradient(90deg, #059669, #0284c7)' }}
+          {/* Transparent Settings Sheet (Quality · Speed · Aspect · Lock-Play · Brightness) */}
+          {settingsOpen && !controlsLocked && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="absolute top-14 right-3 z-30 w-64 rounded-2xl p-3.5 text-white space-y-3"
+              style={{
+                background: 'rgba(10, 14, 26, 0.78)',
+                backdropFilter: 'blur(20px) saturate(160%)',
+                WebkitBackdropFilter: 'blur(20px) saturate(160%)',
+                border: '1px solid rgba(255,255,255,0.22)',
+                boxShadow: '0 20px 44px rgba(0,0,0,0.6)',
+              }}
+            >
+              <div className="flex items-center justify-between border-b border-white/15 pb-2">
+                <span className="text-[11px] font-black uppercase tracking-wider text-amber-200">
+                  Player Settings
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSettingsOpen(false)}
+                  aria-label="Close settings"
+                  className="vision-3d-orb w-7 h-7 rounded-full flex items-center justify-center cursor-pointer"
                 >
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>Ad-Free Pro</span>
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="text-[10px] font-bold text-white/70 uppercase">Quality</div>
+                <div className="flex items-center gap-2">
+                  {(['Auto 4K', '1080p60', '720p'] as const).map((q) => (
+                    <button
+                      key={q}
+                      type="button"
+                      onClick={() => {
+                        setQualityLabel(q);
+                        onToast?.(`Stream Quality: ${q}`);
+                      }}
+                      className={`flex-1 py-1.5 rounded-xl text-[10px] font-black cursor-pointer border ${
+                        qualityLabel === q
+                          ? 'bg-amber-400/30 border-amber-300 text-amber-100'
+                          : 'bg-white/10 border-white/15 text-white/80'
+                      }`}
+                    >
+                      {q.replace('Auto ', '')}
+                    </button>
+                  ))}
                 </div>
+              </div>
+
+              {!isLive && (
+                <div className="space-y-1.5">
+                  <div className="text-[10px] font-bold text-white/70 uppercase">Speed ({speed}x)</div>
+                  <div className="flex items-center justify-between gap-1">
+                    {[0.75, 1, 1.25, 1.5, 2].map((sp) => (
+                      <button
+                        key={sp}
+                        type="button"
+                        onClick={() => {
+                          setSpeed(sp);
+                          try {
+                            playerRef.current?.setPlaybackRate(sp);
+                          } catch {
+                            // ignore
+                          }
+                          onToast?.(`Playback Speed: ${sp}x`);
+                        }}
+                        className={`w-9 h-9 rounded-full text-[10px] font-black cursor-pointer flex items-center justify-center ${
+                          speed === sp ? 'vision-3d-orb-active text-amber-100' : 'vision-3d-orb text-white/85'
+                        }`}
+                      >
+                        {sp}x
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <div className="text-[10px] font-bold text-white/70 uppercase">Aspect</div>
+                <div className="flex items-center gap-2">
+                  {(['Fit', 'Fill', 'Zoom'] as const).map((a) => (
+                    <button
+                      key={a}
+                      type="button"
+                      onClick={() => setAspectMode(a)}
+                      className={`flex-1 py-1.5 rounded-xl text-[10px] font-black cursor-pointer border ${
+                        aspectMode === a
+                          ? 'bg-amber-400/30 border-amber-300 text-amber-100'
+                          : 'bg-white/10 border-white/15 text-white/80'
+                      }`}
+                    >
+                      {a}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between pt-1 border-t border-white/10">
+                <span className="text-[11px] font-bold text-white/85 flex items-center gap-1.5">
+                  <Headphones className="w-3.5 h-3.5 text-emerald-300" />
+                  Lock-Screen Play
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !bgPlayEnabled;
+                    setBgPlayEnabled(next);
+                    onToast?.(next ? 'Lock-Screen & Background Play ON' : 'Background Play OFF');
+                  }}
+                  className={`w-9 h-9 rounded-full text-[9.5px] font-black cursor-pointer flex items-center justify-center ${
+                    bgPlayEnabled ? 'vision-3d-orb-active text-emerald-200' : 'vision-3d-orb text-white/70'
+                  }`}
+                >
+                  {bgPlayEnabled ? 'ON' : 'OFF'}
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2 pt-1">
+                <Sun className="w-3.5 h-3.5 text-amber-200 shrink-0" />
+                <input
+                  type="range"
+                  min={50}
+                  max={130}
+                  step={5}
+                  value={brightness}
+                  onChange={(e) => setBrightness(Number(e.target.value))}
+                  className="flex-1 h-1 accent-amber-300 cursor-pointer"
+                  aria-label="Brightness"
+                />
+                <span className="text-[10px] font-bold text-white/80 tabular-nums w-8 text-right">
+                  {brightness}%
+                </span>
               </div>
             </div>
           )}
@@ -724,17 +848,17 @@ export const CustomYouTubePlayer: React.FC<CustomYouTubePlayerProps> = ({
                 togglePlay();
               }}
               aria-label="Play video"
-              className="crystal-orb absolute z-20 w-16 h-16 rounded-full flex items-center justify-center text-white cursor-pointer hover:scale-110 active:scale-95"
+              className="vision-3d-orb-active absolute z-20 w-16 h-16 rounded-full flex items-center justify-center text-white cursor-pointer hover:scale-110 active:scale-95"
             >
-              <Play className="w-7 h-7 fill-white ml-1" />
+              <Play className="w-7 h-7 fill-white ml-1 mx-icon-shadow" />
             </button>
           )}
 
-          {/* Bottom Powerful Pro Crystal Controls HUD */}
+          {/* Bottom Transparent Round-Orb HUD (Zero Capsule Pills, Zero Opaque Bar) */}
           {!controlsLocked && (
             <div
               onClick={(e) => e.stopPropagation()}
-              className={`absolute bottom-2.5 left-2.5 right-2.5 z-20 crystal-glass rounded-2xl px-3 py-2 flex flex-col gap-1.5 transition-opacity duration-300 ${
+              className={`absolute bottom-0 left-0 right-0 z-20 px-3 pb-2.5 pt-6 bg-gradient-to-t from-black/75 via-black/30 to-transparent flex flex-col gap-2 transition-opacity duration-300 ${
                 showHud ? 'opacity-100' : 'opacity-0 pointer-events-none'
               }`}
             >
@@ -751,7 +875,7 @@ export const CustomYouTubePlayer: React.FC<CustomYouTubePlayerProps> = ({
                     step={1}
                     value={Math.min(currentTime, duration)}
                     onChange={(e) => handleSeek(Number(e.target.value))}
-                    className="flex-1 h-1.5 accent-amber-300 cursor-pointer"
+                    className="flex-1 h-1 accent-amber-300 cursor-pointer"
                     aria-label="Seek video"
                   />
                   <span className="text-[10px] font-bold text-amber-100 tabular-nums font-mono">
@@ -760,31 +884,30 @@ export const CustomYouTubePlayer: React.FC<CustomYouTubePlayerProps> = ({
                 </div>
               )}
 
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                {/* Left Transport + Volume + Brightness */}
+              <div className="flex items-center justify-between gap-2">
+                {/* Left Transport + Volume */}
                 <div className="flex items-center gap-1.5">
                   {onPrev && (
                     <button
                       type="button"
                       onClick={onPrev}
-                      className="crystal-orb w-8 h-8 rounded-full flex items-center justify-center text-white cursor-pointer"
+                      className="vision-3d-orb w-9 h-9 rounded-full flex items-center justify-center text-white cursor-pointer"
                       title="Previous Video"
                     >
-                      <SkipBack className="w-3.5 h-3.5 fill-white" />
+                      <SkipBack className="w-3.5 h-3.5 fill-white mx-icon-shadow" />
                     </button>
                   )}
 
                   <button
                     type="button"
                     onClick={togglePlay}
-                    className="crystal-poly-btn w-9 h-9 rounded-full flex items-center justify-center text-white cursor-pointer"
-                    style={{ background: 'linear-gradient(135deg, #f43f5e, #e11d48)' }}
+                    className="vision-3d-orb-active w-10 h-10 rounded-full flex items-center justify-center text-white cursor-pointer"
                     aria-label={playing ? 'Pause' : 'Play'}
                   >
                     {playing ? (
-                      <Pause className="w-4 h-4 fill-white" />
+                      <Pause className="w-4 h-4 fill-white mx-icon-shadow" />
                     ) : (
-                      <Play className="w-4 h-4 fill-white ml-0.5" />
+                      <Play className="w-4 h-4 fill-white ml-0.5 mx-icon-shadow" />
                     )}
                   </button>
 
@@ -792,10 +915,10 @@ export const CustomYouTubePlayer: React.FC<CustomYouTubePlayerProps> = ({
                     <button
                       type="button"
                       onClick={onNext}
-                      className="crystal-orb w-8 h-8 rounded-full flex items-center justify-center text-white cursor-pointer"
+                      className="vision-3d-orb w-9 h-9 rounded-full flex items-center justify-center text-white cursor-pointer"
                       title="Next Video"
                     >
-                      <SkipForward className="w-3.5 h-3.5 fill-white" />
+                      <SkipForward className="w-3.5 h-3.5 fill-white mx-icon-shadow" />
                     </button>
                   )}
 
@@ -804,18 +927,18 @@ export const CustomYouTubePlayer: React.FC<CustomYouTubePlayerProps> = ({
                       <button
                         type="button"
                         onClick={() => seekBy(-10)}
-                        className="crystal-orb w-8 h-8 rounded-full flex items-center justify-center text-white cursor-pointer"
+                        className="vision-3d-orb w-8 h-8 rounded-full flex items-center justify-center text-white cursor-pointer"
                         title="-10s"
                       >
-                        <RotateCcw className="w-3.5 h-3.5" />
+                        <RotateCcw className="w-3.5 h-3.5 mx-icon-shadow" />
                       </button>
                       <button
                         type="button"
                         onClick={() => seekBy(10)}
-                        className="crystal-orb w-8 h-8 rounded-full flex items-center justify-center text-white cursor-pointer"
+                        className="vision-3d-orb w-8 h-8 rounded-full flex items-center justify-center text-white cursor-pointer"
                         title="+10s"
                       >
-                        <RotateCw className="w-3.5 h-3.5" />
+                        <RotateCw className="w-3.5 h-3.5 mx-icon-shadow" />
                       </button>
                     </>
                   )}
@@ -823,13 +946,13 @@ export const CustomYouTubePlayer: React.FC<CustomYouTubePlayerProps> = ({
                   <button
                     type="button"
                     onClick={toggleMute}
-                    className="crystal-orb w-8 h-8 rounded-full flex items-center justify-center text-white cursor-pointer"
+                    className="vision-3d-orb w-8 h-8 rounded-full flex items-center justify-center text-white cursor-pointer"
                     aria-label={muted ? 'Unmute' : 'Mute'}
                   >
                     {muted ? (
-                      <VolumeX className="w-4 h-4 text-amber-200" />
+                      <VolumeX className="w-4 h-4 text-amber-200 mx-icon-shadow" />
                     ) : (
-                      <Volume2 className="w-4 h-4 text-white" />
+                      <Volume2 className="w-4 h-4 text-white mx-icon-shadow" />
                     )}
                   </button>
 
@@ -843,47 +966,27 @@ export const CustomYouTubePlayer: React.FC<CustomYouTubePlayerProps> = ({
                     className="hidden sm:block w-14 h-1 accent-amber-300 cursor-pointer"
                     aria-label="Volume"
                   />
-
-                  <div className="hidden lg:flex items-center gap-1 pl-1">
-                    <Sun className="w-3.5 h-3.5 text-amber-200" />
-                    <input
-                      type="range"
-                      min={50}
-                      max={130}
-                      step={5}
-                      value={brightness}
-                      onChange={(e) => {
-                        setBrightness(Number(e.target.value));
-                        bumpHud();
-                      }}
-                      className="w-14 h-1 accent-cyan-300 cursor-pointer"
-                      aria-label="Brightness"
-                    />
-                  </div>
                 </div>
 
-                {/* Right Pro Tools: Quality, Speed, Aspect, Lock, PiP, Fullscreen */}
+                {/* Right Round Orbs Only: Lock, Aspect, PiP, Fullscreen */}
                 <div className="flex items-center gap-1.5">
-                  {isLive && (
-                    <span className="px-2 py-0.5 rounded-full bg-rose-500/90 border border-white/50 text-[10px] font-black text-white">
-                      ● LIVE HD
-                    </span>
-                  )}
-
                   <button
                     type="button"
                     onClick={cycleQuality}
-                    className="crystal-orb h-8 px-2.5 rounded-full text-[10px] font-black text-amber-100 cursor-pointer"
-                    title="Switch Quality"
+                    aria-label={`Quality: ${qualityLabel}`}
+                    title={`Quality: ${qualityLabel}`}
+                    className="vision-3d-orb w-9 h-9 rounded-full flex items-center justify-center text-[9px] font-black text-amber-100 cursor-pointer"
                   >
-                    {qualityLabel}
+                    {qualityLabel === 'Auto 4K' ? '4K' : qualityLabel === '1080p60' ? 'HD' : '720'}
                   </button>
 
                   {!isLive && (
                     <button
                       type="button"
                       onClick={cycleSpeed}
-                      className="crystal-orb h-8 px-2 rounded-full text-[10px] font-black text-white cursor-pointer"
+                      aria-label={`Speed: ${speed}x`}
+                      title={`Speed: ${speed}x`}
+                      className="vision-3d-orb w-9 h-9 rounded-full flex items-center justify-center text-[9.5px] font-black text-white cursor-pointer"
                     >
                       {speed}x
                     </button>
@@ -892,7 +995,9 @@ export const CustomYouTubePlayer: React.FC<CustomYouTubePlayerProps> = ({
                   <button
                     type="button"
                     onClick={cycleAspect}
-                    className="crystal-orb h-8 px-2 rounded-full text-[10px] font-black text-white cursor-pointer"
+                    aria-label={`Aspect: ${aspectMode}`}
+                    title={`Aspect: ${aspectMode}`}
+                    className="vision-3d-orb w-9 h-9 rounded-full flex items-center justify-center text-[9px] font-black text-white cursor-pointer"
                   >
                     {aspectMode}
                   </button>
@@ -901,33 +1006,25 @@ export const CustomYouTubePlayer: React.FC<CustomYouTubePlayerProps> = ({
                     type="button"
                     onClick={() => {
                       setControlsLocked(true);
+                      setSettingsOpen(false);
                       bumpHud();
                     }}
                     title="Lock Player Controls"
-                    className="crystal-orb w-8 h-8 rounded-full flex items-center justify-center text-white cursor-pointer"
+                    className="vision-3d-orb w-9 h-9 rounded-full flex items-center justify-center text-white cursor-pointer"
                   >
-                    <Unlock className="w-3.5 h-3.5" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={togglePipMode}
-                    title="Floating PiP"
-                    className="crystal-orb w-8 h-8 rounded-full flex items-center justify-center text-white cursor-pointer"
-                  >
-                    <PictureInPicture2 className="w-3.5 h-3.5" />
+                    <Unlock className="w-3.5 h-3.5 mx-icon-shadow" />
                   </button>
 
                   <button
                     type="button"
                     onClick={toggleFullscreenMode}
-                    className="crystal-orb w-8 h-8 rounded-full flex items-center justify-center text-white cursor-pointer"
+                    className="vision-3d-orb w-9 h-9 rounded-full flex items-center justify-center text-white cursor-pointer"
                     aria-label="Toggle fullscreen"
                   >
                     {isFs ? (
-                      <Minimize2 className="w-4 h-4" />
+                      <Minimize2 className="w-4 h-4 mx-icon-shadow" />
                     ) : (
-                      <Maximize2 className="w-4 h-4" />
+                      <Maximize2 className="w-4 h-4 mx-icon-shadow" />
                     )}
                   </button>
                 </div>

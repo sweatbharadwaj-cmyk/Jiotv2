@@ -87,9 +87,107 @@ const SIMPLE_ICON_DARK_BACKING = new Set([
 ]);
 
 /**
- * Official Real Brand Logo + 3D Circular Crystal Medallion
- * Loads genuine official logos for all 30 OTTs and Music platforms, framed cleanly inside
- * a circular glossy crystal medallion.
+ * Sculpted 3D Brushed-Gold Circular Watch-Bezel Medallion Frame
+ * Matches the Home 3D Wheel golden medallions (YT TV, Jio TV+, S.OTT, Radio, Video Player+)
+ * with machined champagne-gold metallic gradient, fine engraved millgrain bezel groove,
+ * recessed inner chamber lip, and curved optical glass dome sheen.
+ */
+const GoldenMedallionFrame: React.FC<{
+  size: number;
+  accentColor: string;
+  innerBg?: string;
+  children: React.ReactNode;
+}> = ({ size, accentColor, innerBg, children }) => {
+  const bezelPad = Math.max(3.5, Math.round(size * 0.092));
+
+  return (
+    <div
+      data-golden-medallion="true"
+      style={{
+        width: size,
+        height: size,
+        padding: bezelPad,
+        background:
+          'conic-gradient(from 32deg, #f8ebc9 0deg, #c6a05a 40deg, #fff8e2 88deg, #987236 142deg, #edd296 196deg, #a98242 252deg, #fff4d6 306deg, #f8ebc9 360deg)',
+        boxShadow: `0 15px 30px -7px rgba(24, 10, 5, 0.56), 0 0 18px -2px rgba(254, 240, 185, 0.48), 0 0 14px -3px ${accentColor}77, inset 0 2.5px 3.5px rgba(255, 253, 244, 0.96), inset 0 -2.5px 5px rgba(96, 66, 22, 0.72)`,
+      }}
+      className="relative rounded-full overflow-hidden shrink-0 pointer-events-none select-none border border-[#fff6d8]/85 flex items-center justify-center"
+    >
+      {/* Brushed Metallic Radial Sheen + Engraved Millgrain Watch-Bezel Ring */}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 100 100"
+        className="pointer-events-none absolute inset-0 w-full h-full"
+      >
+        {/* Outer specular champagne chamfer */}
+        <circle
+          cx="50"
+          cy="50"
+          r="48.2"
+          fill="none"
+          stroke="rgba(255, 252, 238, 0.72)"
+          strokeWidth="1.1"
+        />
+        {/* Recessed machined step groove */}
+        <circle
+          cx="50"
+          cy="50"
+          r="45.6"
+          fill="none"
+          stroke="rgba(104, 70, 20, 0.46)"
+          strokeWidth="0.95"
+        />
+        {/* Micro-beaded watch-bezel millgrain engraving */}
+        <circle
+          cx="50"
+          cy="50"
+          r="44.2"
+          fill="none"
+          stroke="rgba(255, 248, 222, 0.78)"
+          strokeWidth="1.05"
+          strokeDasharray="1.4 2.1"
+          strokeLinecap="round"
+        />
+        {/* Inner bronze step shadow */}
+        <circle
+          cx="50"
+          cy="50"
+          r="42.4"
+          fill="none"
+          stroke="rgba(96, 64, 18, 0.52)"
+          strokeWidth="0.9"
+        />
+      </svg>
+
+      {/* Recessed Circular Logo Chamber */}
+      <div
+        className="relative w-full h-full rounded-full overflow-hidden flex items-center justify-center"
+        style={{
+          background: innerBg,
+          boxShadow:
+            '0 0 0 1.4px #765018, 0 0 0 2.8px #f8e3b0, inset 0 5px 12px rgba(0, 0, 0, 0.42), inset 0 -2px 5px rgba(255, 244, 214, 0.25)',
+        }}
+      >
+        {children}
+
+        {/* Subtle Curved Optical Glass Dome Specular Highlight */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 rounded-full z-20"
+          style={{
+            background:
+              'radial-gradient(ellipse 68% 32% at 50% 6%, rgba(255,255,255,0.40) 0%, rgba(255,255,255,0.08) 54%, rgba(255,255,255,0) 100%)',
+          }}
+        />
+      </div>
+    </div>
+  );
+};
+
+/**
+ * Official Real Brand Logo + 3D Brushed-Gold Circular Watch-Bezel Medallion
+ * Loads genuine official logos for all 30 OTTs and Music platforms, framed identically to the
+ * Home 3D Wheel golden medallions.
  */
 export const PlatformBrandMedallion: React.FC<{
   item: HubAppItem;
@@ -113,33 +211,17 @@ export const PlatformBrandMedallion: React.FC<{
     setLogoStage(primaryOfficialUrl ? 0 : domainFaviconUrl ? 1 : 2);
   }, [item.id, primaryOfficialUrl, domainFaviconUrl]);
 
-  // Bespoke luxury rose-gold vinyl emblem for YT Music
+  // Bespoke luxury vinyl emblem for YT Music inside brushed-gold circular watch bezel
   if (item.id === 'ytmusic') {
     return (
-      <div
-        style={{
-          width: size,
-          height: size,
-          boxShadow: `0 12px 24px rgba(0,0,0,0.46), 0 0 18px ${item.color}88, inset 0 2px 4px rgba(255,255,255,0.75)`,
-          border: '2.5px solid rgba(255,255,255,0.9)',
-        }}
-        className="relative rounded-full overflow-hidden flex items-center justify-center select-none pointer-events-none shrink-0 bg-[#1a0b1d]"
-      >
+      <GoldenMedallionFrame size={size} accentColor={item.color} innerBg="#1a0b1d">
         <img
           src={iconYtMusicV4}
           alt={item.name}
           draggable={false}
           className="w-full h-full object-cover scale-[1.12] select-none pointer-events-none"
         />
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 top-0 h-[42%] rounded-t-full pointer-events-none z-20"
-          style={{
-            background:
-              'linear-gradient(180deg, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0.05) 65%, rgba(255,255,255,0) 100%)',
-          }}
-        />
-      </div>
+      </GoldenMedallionFrame>
     );
   }
 
@@ -156,19 +238,22 @@ export const PlatformBrandMedallion: React.FC<{
     SIMPLE_ICON_DARK_BACKING.has(item.id);
 
   if (activeImgSrc) {
+    const chamberBg = isSimpleVector
+      ? `radial-gradient(circle at 34% 26%, ${item.color}48 0%, #1c1420 56%, #0c0910 100%)`
+      : 'radial-gradient(circle at 32% 24%, #ffffff 0%, #fffdf8 74%, #f3ead8 100%)';
+
     return (
-      <div
-        style={{
-          width: size,
-          height: size,
-          background: isSimpleVector
-            ? `radial-gradient(circle at 32% 24%, #1f2438 0%, #0d1020 72%, #070913 100%)`
-            : `radial-gradient(circle at 32% 24%, #ffffff 0%, #f8fafc 78%, #e2e8f0 100%)`,
-          boxShadow: `0 12px 24px rgba(0,0,0,0.46), 0 0 14px ${item.color}66, inset 0 2px 4px rgba(255,255,255,0.65)`,
-          border: '2.5px solid rgba(255,255,255,0.9)',
-        }}
-        className="relative rounded-full overflow-hidden flex items-center justify-center select-none pointer-events-none shrink-0"
-      >
+      <GoldenMedallionFrame size={size} accentColor={item.color} innerBg={chamberBg}>
+        {/* Subtle warm golden ambient spark inside dark SimpleIcon chambers */}
+        {isSimpleVector && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 rounded-full"
+            style={{
+              background: `radial-gradient(circle at 50% 50%, ${item.color}36 0%, rgba(254, 240, 138, 0.10) 48%, transparent 76%)`,
+            }}
+          />
+        )}
         <img
           src={activeImgSrc}
           alt={item.name}
@@ -187,29 +272,21 @@ export const PlatformBrandMedallion: React.FC<{
             else setLogoStage(2);
           }}
           style={{
-            width: isSimpleVector ? '58%' : '82%',
-            height: isSimpleVector ? '58%' : '82%',
+            width: isSimpleVector ? '60%' : '82%',
+            height: isSimpleVector ? '60%' : '82%',
             objectFit: 'contain',
             borderRadius: isSimpleVector ? '0%' : '22%',
-            filter: isSimpleVector ? `drop-shadow(0 4px 10px ${item.color}88)` : undefined,
+            filter: isSimpleVector
+              ? `drop-shadow(0 4px 12px ${item.color}aa) drop-shadow(0 2px 6px rgba(0,0,0,0.65))`
+              : 'drop-shadow(0 3px 6px rgba(0,0,0,0.18))',
           }}
           className="relative z-10 select-none pointer-events-none"
         />
-
-        {/* Delicate Top Glass Dome Specular Highlight */}
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 top-0 h-[44%] rounded-t-full pointer-events-none z-20"
-          style={{
-            background:
-              'linear-gradient(180deg, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0.06) 65%, rgba(255,255,255,0) 100%)',
-          }}
-        />
-      </div>
+      </GoldenMedallionFrame>
     );
   }
 
-  // Fallback Crisp Bespoke 3D Vector Medallion (also used for Radio FM frequency dials!)
+  // Fallback Crisp Bespoke 3D Vector Medallion (inside matching brushed-gold watch bezel!)
   const renderBrandVector = () => {
     if (variant === 'radio' || item.isAudioChannel) {
       const subBadge =
@@ -593,35 +670,26 @@ export const PlatformBrandMedallion: React.FC<{
   };
 
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 200 200"
-      className="select-none pointer-events-none"
-    >
-      <defs>
-        <radialGradient id={`${uid}_bg`} cx="32%" cy="24%" r="78%">
-          <stop offset="0%" stopColor={item.accent2} />
-          <stop offset="48%" stopColor={item.color} />
-          <stop offset="100%" stopColor="#14183a" />
-        </radialGradient>
-        <linearGradient id={`${uid}_rim`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.96" />
-          <stop offset="45%" stopColor={item.accent2} stopOpacity="0.82" />
-          <stop offset="100%" stopColor="#ffffff" stopOpacity="0.78" />
-        </linearGradient>
-        <radialGradient id={`${uid}_gloss`} cx="50%" cy="12%" r="58%">
-          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.58" />
-          <stop offset="55%" stopColor="#ffffff" stopOpacity="0.08" />
-          <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
-        </radialGradient>
-      </defs>
+    <GoldenMedallionFrame size={size} accentColor={item.color}>
+      <svg
+        width="100%"
+        height="100%"
+        viewBox="12 12 176 176"
+        className="select-none pointer-events-none"
+      >
+        <defs>
+          <radialGradient id={`${uid}_bg`} cx="32%" cy="24%" r="78%">
+            <stop offset="0%" stopColor={item.accent2} />
+            <stop offset="48%" stopColor={item.color} />
+            <stop offset="100%" stopColor="#14183a" />
+          </radialGradient>
+        </defs>
 
-      <circle cx="100" cy="100" r="90" fill={`url(#${uid}_bg)`} stroke={`url(#${uid}_rim)`} strokeWidth="4" />
-      <circle cx="100" cy="100" r="80" fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth="1.6" />
-      <g>{renderBrandVector()}</g>
-      <ellipse cx="100" cy="54" rx="64" ry="34" fill={`url(#${uid}_gloss)`} />
-    </svg>
+        <circle cx="100" cy="100" r="92" fill={`url(#${uid}_bg)`} />
+        <circle cx="100" cy="100" r="78" fill="none" stroke="rgba(254, 240, 185, 0.36)" strokeWidth="1.6" />
+        <g>{renderBrandVector()}</g>
+      </svg>
+    </GoldenMedallionFrame>
   );
 };
 
@@ -937,16 +1005,29 @@ export const PlatformWheel3D: React.FC<PlatformWheel3DProps> = ({
       onPointerCancel={finishDrag}
       onWheel={handleWheel}
     >
-      {/* Subtle Grounded Stage Shadow */}
+      {/* Dynamic Jewel Spotlight Halo Behind Active Center Crystal Orb (Matches Home Wheel!) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full transition-all duration-500"
+        style={{
+          top: `calc(50% + ${wheelOffsetY}px)`,
+          width: Math.round(orbSize * 1.44),
+          height: Math.round(orbSize * 1.44),
+          background: `radial-gradient(circle, ${activeItem.color}44 0%, #fbbf2424 42%, transparent 72%)`,
+          filter: 'blur(20px)',
+        }}
+      />
+
+      {/* Grounded Luxury Stage Shadow Under Hero Crystal Sphere */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute left-1/2 -translate-x-1/2"
         style={{
-          top: `calc(50% + ${Math.round(orbSize * 0.35 + wheelOffsetY)}px)`,
-          width: Math.round(orbSize * 0.86),
+          top: `calc(50% + ${Math.round(orbSize * 0.37) + wheelOffsetY}px)`,
+          width: Math.round(orbSize * 0.88),
           height: Math.round(orbSize * 0.088),
           background:
-            'radial-gradient(ellipse 50% 50% at 50% 50%, rgba(0,0,0,0.40) 0%, rgba(0,0,0,0.08) 55%, rgba(0,0,0,0) 80%)',
+            'radial-gradient(ellipse 50% 50% at 50% 50%, rgba(0,0,0,0.42) 0%, rgba(0,0,0,0.10) 55%, rgba(0,0,0,0) 80%)',
         }}
       />
 
@@ -985,37 +1066,26 @@ export const PlatformWheel3D: React.FC<PlatformWheel3DProps> = ({
                 width: orbSize,
                 height: orbSize,
                 boxShadow: isCenter
-                  ? `0 22px 46px -14px rgba(0,0,0,0.48), 0 0 16px -1px ${item.color}dd, 0 0 32px -5px ${item.accent2}aa, inset 0 0 12px -2px ${item.color}66, inset 0 2px 3.5px rgba(255,255,255,0.92)`
-                  : `0 14px 28px -12px rgba(0,0,0,0.36), 0 0 9px -2px ${item.color}aa, inset 0 0 8px -2px ${item.color}44, inset 0 1.5px 2px rgba(255,255,255,0.75)`,
+                  ? `0 24px 50px -14px rgba(0,0,0,0.48), 0 0 18px 0px ${item.color}e8, 0 0 38px -2px #fbbf24aa, inset 0 0 14px -2px ${item.color}88, inset 0 2.5px 4px rgba(255,255,255,0.96)`
+                  : `0 14px 28px -12px rgba(0,0,0,0.36), 0 0 14px -1px ${item.color}cc, 0 0 24px -5px #f59e0b88, inset 0 0 10px -2px ${item.color}66, inset 0 1.5px 2px rgba(255,255,255,0.82)`,
               }}
               className={`relative rounded-full flex items-center justify-center shrink-0 ${
                 isCenter ? 'crystal-sphere-orb-active' : 'crystal-sphere-orb'
               }`}
             >
-              {/* Subtle Sub-Hub Accent Halo */}
-              {isCenter && (variant === 'music' || variant === 'radio') && (
+              {/* Signature Outer Orbital Dashed Neon Halo Ring (Exact Home Wheel Style!) */}
+              {isCenter && (
                 <span
                   aria-hidden="true"
                   className="pointer-events-none absolute -inset-2.5 rounded-full neon-ring-breathe"
                   style={{
-                    border: `1.2px dashed ${item.accent2}cc`,
-                    boxShadow: `0 0 18px -4px ${item.color}aa`,
+                    border: '1.35px dashed rgba(254, 240, 185, 0.86)',
+                    boxShadow: `0 0 24px -3px ${item.color}dd, 0 0 14px -3px #fbbf24aa`,
                   }}
                 />
               )}
 
-              {isCenter && variant === 'ott' && (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -inset-2 rounded-full"
-                  style={{
-                    border: `1px solid ${item.accent2}88`,
-                    boxShadow: `0 0 20px -6px ${item.color}99`,
-                  }}
-                />
-              )}
-
-              {/* Per-Platform Jewel Rim Band */}
+              {/* Per-Platform Golden-Crystal Jewel Rim Band (Matches Home Wheel!) */}
               <span
                 aria-hidden="true"
                 className={
@@ -1025,11 +1095,11 @@ export const PlatformWheel3D: React.FC<PlatformWheel3DProps> = ({
                 }
                 style={{
                   background: isCenter
-                    ? `conic-gradient(from 195deg, #ffffff 0deg, ${item.color} 64deg, #ffffff 132deg, ${item.accent2} 220deg, ${item.color}cc 296deg, #ffffff 360deg)`
-                    : `conic-gradient(from 165deg, rgba(255,255,255,0.90) 0deg, ${item.color}dd 95deg, rgba(255,255,255,0.50) 190deg, ${item.accent2}cc 280deg, rgba(255,255,255,0.90) 360deg)`,
+                    ? `conic-gradient(from 205deg, #fffbeb 0deg, ${item.color} 62deg, #fef08a 126deg, ${item.accent2} 205deg, #f59e0b 288deg, #fffbeb 360deg)`
+                    : `conic-gradient(from 165deg, #fffbebf5 0deg, #fde68aee 85deg, ${item.color}cc 175deg, ${item.accent2}ee 270deg, #fffbebf5 360deg)`,
                   filter: isCenter
-                    ? `drop-shadow(0 0 7px ${item.color}dd) drop-shadow(0 0 14px ${item.accent2}88)`
-                    : `drop-shadow(0 0 4px ${item.color}aa)`,
+                    ? `drop-shadow(0 0 8px ${item.color}f5) drop-shadow(0 0 16px #fbbf24aa)`
+                    : `drop-shadow(0 0 6px ${item.color}dd) drop-shadow(0 0 10px #f59e0b77)`,
                 }}
               />
 
@@ -1037,7 +1107,7 @@ export const PlatformWheel3D: React.FC<PlatformWheel3DProps> = ({
               <CrystalStarGlints
                 variant="orb"
                 accent={item.color}
-                accent2={item.accent2}
+                accent2="#fde047"
                 orbSize={orbSize}
                 isCenter={isCenter}
               />

@@ -726,13 +726,13 @@ export const HubModesView: React.FC<HubModesViewProps> = ({
         <button
           type="button"
           onClick={onBackHome}
-          className="inline-flex crystal-home-pill h-10 px-3.5 rounded-full items-center gap-1.5 text-xs font-black text-white cursor-pointer shrink-0 active:scale-95"
+          aria-label="Back to Home"
+          title="Home"
+          className="vision-3d-orb w-10 h-10 rounded-full flex items-center justify-center text-white cursor-pointer shrink-0 active:scale-95"
         >
-          <ChevronLeft className="w-3.5 h-3.5 -ml-0.5 opacity-90" />
-          <Home className="w-3.5 h-3.5" />
-          <span>Home</span>
+          <Home className="w-4 h-4 text-amber-200" />
         </button>
-        <div className="crystal-glass rounded-full px-3.5 py-1.5 flex items-center gap-2 min-w-0">
+        <div className="crystal-glass rounded-2xl px-3.5 py-1.5 flex items-center gap-2 min-w-0">
           {icon}
           <span className="text-xs sm:text-sm font-black truncate">{title}</span>
           <span className="hidden md:inline text-[10.5px] font-bold text-white/85 truncate">

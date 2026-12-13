@@ -425,129 +425,152 @@ const CelestialTourbillonClock: React.FC<{ size: number }> = ({ size }) => {
       ctx.save();
       ctx.beginPath();
       ctx.arc(cx, cy + 1.5, r, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(76, 12, 32, 0.36)';
-      ctx.shadowColor = 'rgba(76, 12, 32, 0.48)';
+      ctx.fillStyle = 'rgba(58, 12, 28, 0.42)';
+      ctx.shadowColor = 'rgba(58, 12, 28, 0.52)';
       ctx.shadowBlur = size * 0.1;
       ctx.fill();
       ctx.restore();
 
-      // Satin Rose-Gold & Champagne-Copper Fluted Luxury Bezel (Distinct from Gold & Zero Black/Blue)
-      let roseBezel: CanvasGradient;
+      // Satin Champagne-Rose & Brushed Platinum Fluted Luxury Bezel (Distinct from 24K Gold Numerals — Zero Black/Blue)
+      let bezelGrad: CanvasGradient;
       if (typeof ctx.createConicGradient === 'function') {
-        roseBezel = ctx.createConicGradient(-Math.PI * 0.65, cx, cy);
-        roseBezel.addColorStop(0, '#FFF5F5');
-        roseBezel.addColorStop(0.2, '#D4827E');
-        roseBezel.addColorStop(0.42, '#FFE4E1');
-        roseBezel.addColorStop(0.65, '#9F4A54');
-        roseBezel.addColorStop(0.84, '#E8A598');
-        roseBezel.addColorStop(1, '#FFF5F5');
+        bezelGrad = ctx.createConicGradient(-Math.PI * 0.65, cx, cy);
+        bezelGrad.addColorStop(0, '#FFF8F6');
+        bezelGrad.addColorStop(0.2, '#D99B8C');
+        bezelGrad.addColorStop(0.42, '#FFEAE5');
+        bezelGrad.addColorStop(0.65, '#9B5650');
+        bezelGrad.addColorStop(0.84, '#E8B5A8');
+        bezelGrad.addColorStop(1, '#FFF8F6');
       } else {
-        roseBezel = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
-        roseBezel.addColorStop(0, '#FFF5F5');
-        roseBezel.addColorStop(0.5, '#E29587');
-        roseBezel.addColorStop(1, '#9F4A54');
+        bezelGrad = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+        bezelGrad.addColorStop(0, '#FFF8F6');
+        bezelGrad.addColorStop(0.5, '#D99B8C');
+        bezelGrad.addColorStop(1, '#9B5650');
       }
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.fillStyle = roseBezel;
+      ctx.fillStyle = bezelGrad;
       ctx.fill();
 
-      // Precision fluted rose-gold bezel ribs
+      // Precision fluted bezel ribs
       for (let k = 0; k < 48; k++) {
         const a = (k / 48) * Math.PI * 2;
         ctx.beginPath();
         ctx.moveTo(cx + Math.cos(a) * r * 0.89, cy + Math.sin(a) * r * 0.89);
         ctx.lineTo(cx + Math.cos(a) * r * 0.99, cy + Math.sin(a) * r * 0.99);
-        ctx.strokeStyle = k % 2 === 0 ? 'rgba(255,255,255,0.62)' : 'rgba(136, 19, 55, 0.34)';
+        ctx.strokeStyle = k % 2 === 0 ? 'rgba(255,255,255,0.65)' : 'rgba(110, 22, 46, 0.38)';
         ctx.lineWidth = 0.75;
         ctx.stroke();
       }
 
-      // Crisp Pure Pearl-Porcelain Ivory Dial so Contrasting Hands & Numerals Pop Effortlessly
+      // Rich Royal Velvet-Burgundy Sunburst Dial (Zero Black/Blue — Makes 24K Golden Numerals & Ivory Date Window Pop!)
       const innerR = r * 0.885;
       const dialGrad = ctx.createRadialGradient(
-        cx - innerR * 0.18,
-        cy - innerR * 0.24,
-        innerR * 0.06,
+        cx - innerR * 0.16,
+        cy - innerR * 0.22,
+        innerR * 0.05,
         cx,
         cy,
         innerR
       );
-      dialGrad.addColorStop(0, '#FFFFFF');
-      dialGrad.addColorStop(0.62, '#FFFDFB');
-      dialGrad.addColorStop(0.88, '#FDF4F0');
-      dialGrad.addColorStop(1, '#F8E6DF');
+      dialGrad.addColorStop(0, '#621937');
+      dialGrad.addColorStop(0.52, '#471027');
+      dialGrad.addColorStop(0.85, '#31091B');
+      dialGrad.addColorStop(1, '#230613');
       ctx.beginPath();
       ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
       ctx.fillStyle = dialGrad;
       ctx.fill();
 
-      // Fine rose-copper inner bezel chapter ring
+      // Fine 24K gold inner bezel chapter ring
       ctx.beginPath();
       ctx.arc(cx, cy, innerR * 0.965, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(190, 24, 93, 0.30)';
-      ctx.lineWidth = 0.95;
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.55)';
+      ctx.lineWidth = 1.0;
       ctx.stroke();
 
       // Subtle luminous crystal glint stars
       const dialStars = [
-        { x: -0.34, y: -0.26, s: 0.032, sp: 2.3 },
-        { x: 0.36, y: -0.22, s: 0.030, sp: 1.9 },
+        { x: -0.34, y: -0.26, s: 0.030, sp: 2.3 },
+        { x: 0.36, y: -0.22, s: 0.028, sp: 1.9 },
       ];
       dialStars.forEach((st) => {
-        const al = 0.22 + 0.36 * (0.5 + 0.5 * Math.sin(secAnim * st.sp + st.x * 10));
+        const al = 0.20 + 0.32 * (0.5 + 0.5 * Math.sin(secAnim * st.sp + st.x * 10));
         drawStar4(cx + innerR * st.x, cy + innerR * st.y, innerR * st.s, al);
       });
 
-      // Precision Horological Outer Minute & Hour Track (Deep Burgundy & Rose — Zero Black/Blue!)
+      // Precision Horological Outer Minute & Hour Track in Warm 24K Gold
       for (let i = 0; i < 60; i++) {
         const a = ((i * 6 - 90) * Math.PI) / 180;
         const isHour = i % 5 === 0;
         const rOuter = innerR * 0.95;
-        const rInner = isHour ? innerR * 0.855 : innerR * 0.905;
+        const rInner = isHour ? innerR * 0.865 : innerR * 0.91;
         ctx.beginPath();
         ctx.moveTo(cx + Math.cos(a) * rInner, cy + Math.sin(a) * rInner);
         ctx.lineTo(cx + Math.cos(a) * rOuter, cy + Math.sin(a) * rOuter);
-        ctx.strokeStyle = isHour ? '#881337' : 'rgba(159, 18, 57, 0.36)';
-        ctx.lineWidth = isHour ? 1.55 : 0.65;
+        ctx.strokeStyle = isHour ? '#FDE047' : 'rgba(254, 240, 138, 0.42)';
+        ctx.lineWidth = isHour ? 1.45 : 0.65;
         ctx.lineCap = 'round';
         ctx.stroke();
       }
 
-      // SLEEK REFINED SWISS HOROLOGY ARABIC WATCH NUMERALS 1..12 (Deep Imperial Wine — Crisp Contrast, Zero Black/Blue)
-      const numeralFont = Math.max(7, Math.round(size * 0.112));
+      // 24K METALLIC GOLDEN WATCH NUMERALS 1..12 (Crisp Luxury Contrast on Royal Burgundy Dial)
+      const numeralFont = Math.max(7.5, Math.round(size * 0.118));
       ctx.save();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(18, 4, 10, 0.85)';
+      ctx.shadowBlur = 2.2;
+      ctx.shadowOffsetY = 0.7;
       for (let h = 1; h <= 12; h++) {
         const a = ((h * 30 - 90) * Math.PI) / 180;
         const nr = innerR * 0.725;
         const nx = cx + Math.cos(a) * nr;
         const ny = cy + Math.sin(a) * nr;
         const isMain = h === 12 || h === 3 || h === 6 || h === 9;
-        ctx.font = `${isMain ? 600 : 500} ${numeralFont}px "Plus Jakarta Sans", "DM Sans", sans-serif`;
-        ctx.fillStyle = isMain ? '#6B0F2B' : '#881337';
+        ctx.font = `${isMain ? 700 : 600} ${numeralFont}px "Plus Jakarta Sans", "DM Sans", sans-serif`;
+        ctx.fillStyle = isMain ? '#FFF3B0' : '#FACC15';
         ctx.fillText(String(h), nx, ny);
       }
       ctx.restore();
 
-      // SLEEK INLAID EMERALD-BURGUNDY DATE DIRECTLY ON DIAL (Clean & Distinct)
+      // ULTRA-CRISP RECESSED IVORY-GOLD DATE WINDOW (13 DEC — Contrasting Color, Razor-Sharp Readability!)
       const dayNumStr = String(now.getDate());
       const monStr = now.toLocaleDateString('en-IN', { month: 'short' }).toUpperCase();
+      const dateText = `${dayNumStr} ${monStr}`;
       ctx.save();
-      const dateFont = Math.max(6.4, Math.round(size * 0.080));
-      ctx.font = `600 ${dateFont}px "DM Sans", "Plus Jakarta Sans", sans-serif`;
+      const dateFont = Math.max(7.2, Math.round(size * 0.088));
+      const boxW = Math.max(26, innerR * 0.76);
+      const boxH = Math.max(10.5, dateFont * 1.48);
+      const boxX = cx - boxW / 2;
+      const boxY = cy + innerR * 0.34 - boxH / 2;
+
+      // Recessed luxury ivory aperture with thin 24K gold rim
+      ctx.fillStyle = '#FFFDF7';
+      ctx.shadowColor = 'rgba(18, 4, 10, 0.55)';
+      ctx.shadowBlur = 3;
+      ctx.beginPath();
+      ctx.roundRect(boxX, boxY, boxW, boxH, boxH * 0.34);
+      ctx.fill();
+
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = '#FACC15';
+      ctx.lineWidth = 1.05;
+      ctx.stroke();
+
+      // High-contrast deep emerald-slate date text inside ivory aperture (distinct from dial, gold & hands!)
+      ctx.font = `700 ${dateFont}px "Plus Jakarta Sans", "DM Sans", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#047857';
-      ctx.fillText(`${dayNumStr} ${monStr}`, cx, cy + innerR * 0.37);
+      ctx.fillStyle = '#0F5132';
+      ctx.fillText(dateText, cx, boxY + boxH * 0.53);
       ctx.restore();
 
       const sec = now.getSeconds() + now.getMilliseconds() / 1000;
       const min = now.getMinutes() + sec / 60;
       const hr = (now.getHours() % 12) + min / 60;
 
-      // Sculpted High-Contrast Dauphine Hands (Emerald Hour Hand + Imperial Crimson Minute Hand — ZERO Black/Blue!)
+      // Sculpted High-Contrast Dauphine Hands (Pure Ivory-Platinum Hour + Luminous Emerald Minute — Never Matches Dial or Gold!)
       const drawSwordHand = (
         angleRad: number,
         length: number,
@@ -559,8 +582,8 @@ const CelestialTourbillonClock: React.FC<{ size: number }> = ({ size }) => {
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(angleRad);
-        ctx.shadowColor = 'rgba(76, 12, 32, 0.28)';
-        ctx.shadowBlur = 3.2;
+        ctx.shadowColor = 'rgba(18, 4, 10, 0.52)';
+        ctx.shadowBlur = 3.6;
         ctx.beginPath();
         ctx.moveTo(-length * 0.18, 0);
         ctx.lineTo(0, -width);
@@ -575,7 +598,7 @@ const CelestialTourbillonClock: React.FC<{ size: number }> = ({ size }) => {
         ctx.closePath();
         ctx.fillStyle = dark;
         ctx.fill();
-        // Crisp luminous center spine for effortless legibility
+        // Crisp luminous center spine
         ctx.beginPath();
         ctx.moveTo(length * 0.12, 0);
         ctx.lineTo(length * 0.72, 0);
@@ -586,54 +609,54 @@ const CelestialTourbillonClock: React.FC<{ size: number }> = ({ size }) => {
         ctx.restore();
       };
 
-      // Deep Emerald-Jade Hour Hand (Unmistakably distinct from rose-gold bezel & crimson minute hand!)
+      // Pure Luminous Ivory-Platinum Hour Hand (Instantly pops against burgundy dial & golden 1..12!)
       drawSwordHand(
         ((hr * 30 - 90) * Math.PI) / 180,
-        innerR * 0.49,
-        Math.max(2.5, size * 0.043),
-        '#10B981',
-        '#065F46',
-        '#ECFDF5'
+        innerR * 0.48,
+        Math.max(2.4, size * 0.041),
+        '#FFFFFF',
+        '#CBD5E1',
+        '#FFFBEB'
       );
-      // Imperial Crimson-Ruby Minute Hand (Bold, sharp contrast on pearl dial!)
+      // Vibrant Emerald-Mint Minute Hand (Distinct from ivory hour hand, gold numerals & burgundy dial!)
       drawSwordHand(
         ((min * 6 - 90) * Math.PI) / 180,
-        innerR * 0.72,
-        Math.max(1.9, size * 0.032),
-        '#E11D48',
-        '#881337',
-        '#FFF1F2'
+        innerR * 0.71,
+        Math.max(1.85, size * 0.031),
+        '#6EE7B7',
+        '#059669',
+        '#ECFDF5'
       );
 
-      // Smooth 60fps Vibrant Emerald-Teal Sweeping Second Hand with Ruby Counterweight
+      // Smooth 60fps Vibrant Coral-Ruby Sweeping Second Hand with Pearl Counterweight
       const sRad = ((sec * 6 - 90) * Math.PI) / 180;
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(sRad);
-      ctx.shadowColor = 'rgba(6, 95, 70, 0.30)';
+      ctx.shadowColor = 'rgba(18, 4, 10, 0.42)';
       ctx.shadowBlur = 2.5;
       ctx.beginPath();
       ctx.moveTo(-innerR * 0.24, 0);
       ctx.lineTo(innerR * 0.83, 0);
-      ctx.strokeStyle = '#059669';
-      ctx.lineWidth = Math.max(1.3, size * 0.020);
+      ctx.strokeStyle = '#FB7185';
+      ctx.lineWidth = Math.max(1.25, size * 0.019);
       ctx.lineCap = 'round';
       ctx.stroke();
       ctx.beginPath();
       ctx.arc(-innerR * 0.18, 0, Math.max(1.5, size * 0.022), 0, Math.PI * 2);
-      ctx.fillStyle = '#E11D48';
+      ctx.fillStyle = '#FFFDF7';
       ctx.fill();
       ctx.restore();
 
-      // Satin Ruby & Pearl Center Jewel Pinion Cap
-      const capR = Math.max(3.0, size * 0.054);
+      // 24K Gold & Pearl Center Jewel Pinion Cap
+      const capR = Math.max(3.0, size * 0.052);
       ctx.beginPath();
       ctx.arc(cx, cy, capR, 0, Math.PI * 2);
-      ctx.fillStyle = '#9F1239';
+      ctx.fillStyle = '#FACC15';
       ctx.fill();
       ctx.beginPath();
       ctx.arc(cx, cy, capR * 0.48, 0, Math.PI * 2);
-      ctx.fillStyle = '#FFF5F5';
+      ctx.fillStyle = '#FFFDF7';
       ctx.fill();
 
       // Sapphire Dome Reflection
@@ -642,7 +665,7 @@ const CelestialTourbillonClock: React.FC<{ size: number }> = ({ size }) => {
       ctx.arc(cx, cy, innerR * 0.96, 0, Math.PI * 2);
       ctx.clip();
       const crystal = ctx.createLinearGradient(cx, cy - innerR, cx, cy);
-      crystal.addColorStop(0, 'rgba(255,255,255,0.28)');
+      crystal.addColorStop(0, 'rgba(255,255,255,0.22)');
       crystal.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.beginPath();
       ctx.ellipse(cx, cy - innerR * 0.45, innerR * 0.84, innerR * 0.42, 0, 0, Math.PI * 2);

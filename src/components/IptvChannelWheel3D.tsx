@@ -1,9 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Heart, Play, Tv } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, Play, Tv } from 'lucide-react';
 import type { TvChannel } from '../data/stvCatalog';
 import {
   clamp,
   computeHorizontalWheelSlot,
+  computeVerticalWheelSlot,
   shortestWheelDelta,
   wrapIndex,
 } from '../utils/iptvLogic';
@@ -19,166 +20,191 @@ interface IptvChannelWheel3DProps {
   compactOverlay?: boolean;
 }
 
-/** High-gloss 3D Circular Channel Emblem inside pure crystal sphere (exact Home Wheel polish) */
-export const ChannelOrbArt: React.FC<{ ch: TvChannel; size: number }> = ({ ch, size }) => {
-  const [imgFailed, setImgFailed] = useState(false);
-  const n = ch.name.toUpperCase();
-
-  if (ch.logoUrl && !imgFailed) {
-    return (
-      <div
-        style={{ width: size, height: size }}
-        className="rounded-full overflow-hidden flex items-center justify-center bg-gradient-to-b from-slate-900/75 via-slate-950/65 to-slate-900/85 p-2.5 border border-white/35 shadow-inner"
-      >
-        <img
-          src={ch.logoUrl}
-          alt={ch.name}
-          referrerPolicy="no-referrer"
-          onError={() => setImgFailed(true)}
-          className="w-full h-full object-contain drop-shadow-[0_3px_8px_rgba(0,0,0,0.75)]"
-        />
-      </div>
-    );
-  }
-
-  if (n.includes('STAR PLUS')) {
-    return (
-      <div
-        style={{ width: size, height: size }}
-        className="rounded-full overflow-hidden flex flex-col items-center justify-center p-2 bg-gradient-to-br from-rose-600 via-fuchsia-800 to-purple-950 border border-rose-200/60 shadow-inner"
-      >
-        <svg viewBox="0 0 80 62" className="w-[60%] h-auto drop-shadow-[0_4px_10px_rgba(255,255,255,0.45)]">
-          <path d="M10 52 Q36 36 64 16" stroke="#FDE047" strokeWidth="5.5" strokeLinecap="round" opacity="0.85" />
-          <polygon
-            points="42,4 50,23 71,24 54,37 60,57 42,45 24,57 30,37 13,24 34,23"
-            fill="#FF4D6D"
-            stroke="#FFF1F2"
-            strokeWidth="1.6"
-          />
-        </svg>
-        <span className="mt-0.5 text-[10px] sm:text-[11px] font-black tracking-tight text-white drop-shadow">
-          StarPlus
-        </span>
-      </div>
-    );
-  }
-
-  if (n.includes('SONY SAB') || n.includes('SAB')) {
-    return (
-      <div
-        style={{ width: size, height: size }}
-        className="rounded-full overflow-hidden flex flex-col items-center justify-center bg-gradient-to-b from-slate-900 via-orange-600 to-amber-500 border border-amber-200/70 shadow-inner"
-      >
-        <span className="text-[9px] sm:text-[10px] font-black tracking-[0.2em] text-white/95">SONY</span>
-        <span className="text-sm sm:text-base font-black tracking-wide text-white drop-shadow leading-none">
-          SAB
-        </span>
-      </div>
-    );
-  }
-
-  if (n.includes('COLORS')) {
-    return (
-      <div
-        style={{ width: size, height: size }}
-        className="rounded-full overflow-hidden flex flex-col items-center justify-center bg-gradient-to-br from-amber-500 via-pink-600 to-violet-800 border border-pink-200/70 shadow-inner"
-      >
-        <span className="text-[12px] sm:text-[13px] font-black text-white drop-shadow leading-none">
-          colors
-        </span>
-        {n.includes('RISHTEY') && (
-          <span className="mt-0.5 text-[8px] font-extrabold uppercase tracking-wider text-amber-100">
-            RISHTEY
-          </span>
-        )}
-      </div>
-    );
-  }
-
-  if (n.includes('ZEE')) {
-    return (
-      <div
-        style={{ width: size, height: size }}
-        className="rounded-full overflow-hidden flex flex-col items-center justify-center bg-gradient-to-br from-amber-400 via-orange-600 to-rose-700 border border-amber-100/75 shadow-inner"
-      >
-        <span className="text-lg sm:text-xl font-black italic text-white drop-shadow leading-none">Z</span>
-        <span className="text-[8.5px] font-extrabold tracking-widest text-amber-100">
-          {n.includes('NEWS') ? 'NEWS' : n.includes('CINEMA') ? 'CINEMA' : 'TV HD'}
-        </span>
-      </div>
-    );
-  }
-
-  if (n.includes('STAR BHARAT') || n.includes('STAR GOLD') || n.includes('STAR SPORTS')) {
-    return (
-      <div
-        style={{ width: size, height: size }}
-        className="rounded-full overflow-hidden flex flex-col items-center justify-center bg-gradient-to-br from-sky-500 via-blue-700 to-indigo-950 border border-cyan-200/75 shadow-inner px-1 text-center"
-      >
-        <span className="text-[9px] font-black tracking-widest text-amber-300 leading-none">★ STAR</span>
-        <span className="mt-0.5 text-[10px] sm:text-[11px] font-black text-white leading-tight truncate max-w-full">
-          {n.includes('SPORTS') ? 'SPORTS' : n.includes('GOLD') ? 'GOLD' : 'BHARAT'}
-        </span>
-      </div>
-    );
-  }
-
-  if (n.includes('AAJ TAK') || n.includes('ABP') || n.includes('NDTV') || n.includes('NEWS')) {
-    return (
-      <div
-        style={{ width: size, height: size }}
-        className="rounded-full overflow-hidden flex flex-col items-center justify-center bg-gradient-to-br from-red-600 via-rose-700 to-slate-950 border border-rose-200/75 shadow-inner px-1.5 text-center"
-      >
-        <span className="text-[11px] sm:text-[12px] font-black text-white tracking-tight leading-tight">
-          {ch.name.split(' ').slice(0, 2).join(' ')}
-        </span>
-        <span className="mt-0.5 text-[7.5px] font-extrabold uppercase tracking-[0.16em] text-amber-300">
-          LIVE NEWS
-        </span>
-      </div>
-    );
-  }
-
-  const monogram = ch.name
-    .replace(/[^A-Za-z0-9 ]/g, '')
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w.slice(0, 3))
-    .join(' ')
-    .toUpperCase();
-
+/** Machined 3D brushed-gold medallion bezel matching the Home & S.OTT/S.MUSIC wheels */
+const GoldMedallionBezel: React.FC<{ size: number; children: React.ReactNode }> = ({
+  size,
+  children,
+}) => {
+  const bezelPad = Math.max(4, Math.round(size * 0.068));
+  const innerSize = Math.max(24, size - bezelPad * 2);
   return (
     <div
       style={{
         width: size,
         height: size,
-        background: `radial-gradient(circle at 30% 22%, ${ch.accent}ee 0%, ${ch.accent}88 52%, #0f172a 100%)`,
+        padding: bezelPad,
+        background:
+          'conic-gradient(from 215deg, #FFF7D6 0deg, #E2B862 42deg, #9C7228 95deg, #F6DD97 152deg, #B58732 212deg, #FFF2BE 270deg, #8F6520 318deg, #FFF7D6 360deg)',
+        boxShadow:
+          '0 10px 24px -6px rgba(0,0,0,0.68), inset 0 2px 3px rgba(255,252,235,0.92), inset 0 -2px 4px rgba(84,54,12,0.82)',
       }}
-      className="rounded-full overflow-hidden flex flex-col items-center justify-center p-1.5 border border-white/65 shadow-inner text-center"
+      className="relative rounded-full flex items-center justify-center shrink-0"
     >
-      <span className="text-[11px] sm:text-[13px] font-black text-white tracking-wide drop-shadow leading-tight">
-        {monogram || 'TV'}
-      </span>
-      <span className="mt-0.5 text-[7.5px] font-bold uppercase tracking-wider text-white/85 truncate max-w-[85%]">
-        {ch.category.slice(0, 10)}
-      </span>
+      {/* Inner engraved gold highlight ring */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-[2px] rounded-full"
+        style={{
+          border: '1px solid rgba(255,248,214,0.6)',
+        }}
+      />
+      <div
+        style={{
+          width: innerSize,
+          height: innerSize,
+          background: 'radial-gradient(circle at 30% 25%, rgba(108,42,158,0.88), rgba(58,18,92,0.92))',
+          boxShadow: 'inset 0 2px 6px rgba(255,255,255,0.28)',
+        }}
+        className="relative rounded-full overflow-hidden flex items-center justify-center"
+      >
+        {children}
+      </div>
     </div>
   );
 };
 
+/** High-gloss 3D Circular Channel Emblem inside brushed-gold medallion & crystal sphere */
+export const ChannelOrbArt: React.FC<{ ch: TvChannel; size: number }> = ({ ch, size }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+  const n = ch.name.toUpperCase();
+
+  const renderCore = () => {
+    if (ch.logoUrl && !imgFailed) {
+      return (
+        <div className="w-full h-full flex items-center justify-center bg-gradient-to-b from-purple-700/70 via-fuchsia-900/65 to-indigo-900/80 p-2">
+          <img
+            src={ch.logoUrl}
+            alt={ch.name}
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            onError={() => setImgFailed(true)}
+            className="w-full h-full object-contain drop-shadow-[0_3px_8px_rgba(38,8,64,0.65)]"
+          />
+        </div>
+      );
+    }
+
+    if (n.includes('STAR PLUS')) {
+      return (
+        <div className="w-full h-full flex flex-col items-center justify-center p-2 bg-gradient-to-br from-rose-600 via-fuchsia-800 to-purple-950">
+          <svg viewBox="0 0 80 62" className="w-[58%] h-auto drop-shadow-[0_4px_10px_rgba(255,255,255,0.45)]">
+            <path d="M10 52 Q36 36 64 16" stroke="#FDE047" strokeWidth="5.5" strokeLinecap="round" opacity="0.85" />
+            <polygon
+              points="42,4 50,23 71,24 54,37 60,57 42,45 24,57 30,37 13,24 34,23"
+              fill="#FF4D6D"
+              stroke="#FFF1F2"
+              strokeWidth="1.6"
+            />
+          </svg>
+          <span className="mt-0.5 text-[10px] sm:text-[11px] font-black tracking-tight text-white drop-shadow">
+            StarPlus
+          </span>
+        </div>
+      );
+    }
+
+    if (n.includes('SONY SAB') || n.includes('SAB')) {
+      return (
+        <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-b from-slate-900 via-orange-600 to-amber-500">
+          <span className="text-[9px] sm:text-[10px] font-black tracking-[0.2em] text-white/95">SONY</span>
+          <span className="text-sm sm:text-base font-black tracking-wide text-white drop-shadow leading-none">
+            SAB
+          </span>
+        </div>
+      );
+    }
+
+    if (n.includes('COLORS')) {
+      return (
+        <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-amber-500 via-pink-600 to-violet-800">
+          <span className="text-[12px] sm:text-[13px] font-black text-white drop-shadow leading-none">
+            colors
+          </span>
+          {n.includes('RISHTEY') && (
+            <span className="mt-0.5 text-[8px] font-extrabold uppercase tracking-wider text-amber-100">
+              RISHTEY
+            </span>
+          )}
+        </div>
+      );
+    }
+
+    if (n.includes('ZEE')) {
+      return (
+        <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-amber-400 via-orange-600 to-rose-700">
+          <span className="text-lg sm:text-xl font-black italic text-white drop-shadow leading-none">Z</span>
+          <span className="text-[8.5px] font-extrabold tracking-widest text-amber-100">
+            {n.includes('NEWS') ? 'NEWS' : n.includes('CINEMA') ? 'CINEMA' : 'TV HD'}
+          </span>
+        </div>
+      );
+    }
+
+    if (n.includes('STAR BHARAT') || n.includes('STAR GOLD') || n.includes('STAR SPORTS')) {
+      return (
+        <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-sky-500 via-blue-700 to-indigo-950 px-1 text-center">
+          <span className="text-[9px] font-black tracking-widest text-amber-300 leading-none">★ STAR</span>
+          <span className="mt-0.5 text-[10px] sm:text-[11px] font-black text-white leading-tight truncate max-w-full">
+            {n.includes('SPORTS') ? 'SPORTS' : n.includes('GOLD') ? 'GOLD' : 'BHARAT'}
+          </span>
+        </div>
+      );
+    }
+
+    if (n.includes('AAJ TAK') || n.includes('ABP') || n.includes('NDTV') || n.includes('NEWS')) {
+      return (
+        <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-red-600 via-rose-700 to-slate-950 px-1.5 text-center">
+          <span className="text-[11px] sm:text-[12px] font-black text-white tracking-tight leading-tight">
+            {ch.name.split(' ').slice(0, 2).join(' ')}
+          </span>
+          <span className="mt-0.5 text-[7.5px] font-extrabold uppercase tracking-[0.16em] text-amber-300">
+            LIVE NEWS
+          </span>
+        </div>
+      );
+    }
+
+    const monogram = ch.name
+      .replace(/[^A-Za-z0-9 ]/g, '')
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w.slice(0, 3))
+      .join(' ')
+      .toUpperCase();
+
+    return (
+      <div
+        style={{
+          background: `radial-gradient(circle at 30% 22%, ${ch.accent}f0 0%, ${ch.accent}aa 56%, #4a1468 100%)`,
+        }}
+        className="w-full h-full flex flex-col items-center justify-center p-1.5 text-center"
+      >
+        <span className="text-[11px] sm:text-[13px] font-black text-white tracking-wide drop-shadow leading-tight">
+          {monogram || 'TV'}
+        </span>
+        <span className="mt-0.5 text-[7.5px] font-bold uppercase tracking-wider text-white/85 truncate max-w-[85%]">
+          {ch.category.slice(0, 10)}
+        </span>
+      </div>
+    );
+  };
+
+  return <GoldMedallionBezel size={size}>{renderCore()}</GoldMedallionBezel>;
+};
+
+const PAGE_CHUNK = 72;
+
 /**
- * Dual-Mode S.TV+ 3D HD Crystal Channel Scroller:
- * - Vertical Mode: Vertically scrollable 3D crystal sphere channel gallery (click any orb -> switches to Horizontal + Plays!)
- * - Horizontal Mode: Exact HomeWheel3D 360° Open-Wing Spring CoverFlow Channel Wheel with identical physics (k = 720, damping = 0.95)
+ * Dual-Mode S.TV+ Real 3D Crystal Channel Scroller:
+ * - Vertical Mode: Curved 3D perspective cylinder rows (real rotateX + depth scale as you scroll) with brushed-gold crystal orbs & incremental pagination for 1,000+ Xtream channels.
+ * - Horizontal Mode: Exact HomeWheel3D 360° Open-Wing Spring CoverFlow Channel Wheel with O(13) windowed rendering so 1,000+ Xtream channels glide at 60fps.
  */
 export const IptvChannelWheel3D: React.FC<IptvChannelWheel3DProps> = ({
   channels,
   activeChannelId,
   orientation,
   portrait,
-  favorites,
-  onToggleFavorite,
   onSelectAndPlay,
   compactOverlay = false,
 }) => {
@@ -188,9 +214,76 @@ export const IptvChannelWheel3D: React.FC<IptvChannelWheel3DProps> = ({
     channels.findIndex((c) => c.id === activeChannelId)
   );
 
-  // ==================== HORIZONTAL 3D SPRING WHEEL ENGINE (EXACT HOME WHEEL PHYSICS) ====================
+  // ==================== VERTICAL 3D CYLINDER STATE ====================
+  const verticalRef = useRef<HTMLDivElement | null>(null);
+  const [vertBox, setVertBox] = useState({ w: 1024, h: 640 });
+  const [scrollTop, setScrollTop] = useState(0);
+  const [visibleLimit, setVisibleLimit] = useState(PAGE_CHUNK);
+  const scrollRafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setVisibleLimit(PAGE_CHUNK);
+    if (verticalRef.current) {
+      verticalRef.current.scrollTop = 0;
+      setScrollTop(0);
+    }
+  }, [channels]);
+
+  useEffect(() => {
+    if (orientation !== 'vertical') return;
+    const el = verticalRef.current;
+    if (!el) return;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setVertBox({ w: rect.width, h: rect.height });
+      }
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [orientation]);
+
+  useEffect(() => {
+    return () => {
+      if (scrollRafRef.current !== null) cancelAnimationFrame(scrollRafRef.current);
+    };
+  }, []);
+
+  const handleVerticalScroll = () => {
+    if (scrollRafRef.current !== null) return;
+    scrollRafRef.current = requestAnimationFrame(() => {
+      scrollRafRef.current = null;
+      const el = verticalRef.current;
+      if (!el) return;
+      setScrollTop(el.scrollTop);
+      if (visibleLimit < n && el.scrollTop + el.clientHeight >= el.scrollHeight - 260) {
+        setVisibleLimit((prev) => Math.min(n, prev + PAGE_CHUNK));
+      }
+    });
+  };
+
+  const cols = useMemo(() => {
+    if (vertBox.w >= 1280) return 6;
+    if (vertBox.w >= 1024) return 5;
+    if (vertBox.w >= 768) return 4;
+    if (vertBox.w >= 520) return 3;
+    return 2;
+  }, [vertBox.w]);
+
+  const verticalRows = useMemo(() => {
+    const sliced = channels.slice(0, visibleLimit);
+    const out: TvChannel[][] = [];
+    for (let i = 0; i < sliced.length; i += cols) {
+      out.push(sliced.slice(i, i + cols));
+    }
+    return out;
+  }, [channels, visibleLimit, cols]);
+
+  // ==================== HORIZONTAL 3D SPRING WHEEL ENGINE ====================
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const [stage, setStage] = useState({ w: 960, h: compactOverlay ? 148 : 220 });
+  const [stage, setStage] = useState({ w: 960, h: compactOverlay ? 148 : 240 });
 
   const posRef = useRef<number>(activeIdx);
   const targetRef = useRef<number>(activeIdx);
@@ -287,7 +380,6 @@ export const IptvChannelWheel3D: React.FC<IptvChannelWheel3DProps> = ({
     };
   }, []);
 
-  // Sync spring target whenever active channel changes externally
   useEffect(() => {
     if (n === 0) return;
     const cur = wrapIndex(Math.round(targetRef.current), n);
@@ -342,165 +434,206 @@ export const IptvChannelWheel3D: React.FC<IptvChannelWheel3DProps> = ({
 
   if (n === 0) {
     return (
-      <div className="w-full py-10 flex flex-col items-center justify-center gap-2 text-center">
-        <div className="crystal-sphere-orb w-16 h-16 flex items-center justify-center text-white/80">
+      <div className="w-full py-12 flex flex-col items-center justify-center gap-2.5 text-center">
+        <div className="crystal-sphere-orb w-16 h-16 flex items-center justify-center text-amber-200">
           <Tv className="w-7 h-7" />
         </div>
         <div className="text-sm font-black text-white">No channels in this section yet</div>
-        <div className="text-xs font-semibold text-white/75">
-          Switch tabs or tap IPTV ID to add your Xtream Codes / M3U playlist
+        <div className="text-xs font-semibold text-white/75 max-w-xs">
+          Switch top tabs or tap IPTV ID to connect your Xtream Codes / M3U playlist
         </div>
       </div>
     );
   }
 
-  // ==================== 1. VERTICAL 3D HD CRYSTAL CHANNEL BROWSER ====================
+  // ==================== 1. REAL 3D VERTICAL CURVED CYLINDER GALLERY ====================
   if (orientation === 'vertical') {
+    const orbPx = portrait ? 104 : 118;
+    const innerPx = Math.round(orbPx * 0.84);
+    const rowStepPx = orbPx + 66;
+    const baseFocusY = Math.min(vertBox.h * 0.42, rowStepPx * 0.72);
+    const dynamicFocusY = Math.min(vertBox.h * 0.46, baseFocusY + scrollTop * 0.45);
+    const viewportCenterY = scrollTop + dynamicFocusY;
+
     return (
       <div
+        ref={verticalRef}
+        onScroll={handleVerticalScroll}
         data-testid="iptv-vertical-wheel"
-        className="w-full h-full overflow-y-auto crystal-scroll px-2 sm:px-4 pb-6 pt-2"
+        className="w-full h-full overflow-y-auto crystal-scroll px-2 sm:px-4 pb-8 pt-2"
         style={{ perspective: '1200px' }}
       >
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-x-3 gap-y-5 sm:gap-x-4 sm:gap-y-6">
-          {channels.map((ch) => {
-            const isActive = ch.id === activeChannelId;
-            const isFav = favorites.includes(ch.id);
-            const orbPx = portrait ? 104 : 118;
-            const innerPx = Math.round(orbPx * 0.80);
+        <div className="flex flex-col gap-5 sm:gap-6" style={{ transformStyle: 'preserve-3d' }}>
+          {verticalRows.map((row, rowIdx) => {
+            const rowCenterY = rowIdx * rowStepPx + rowStepPx * 0.5;
+            const rowDelta = (rowCenterY - viewportCenterY) / Math.max(150, rowStepPx);
+            const slot3d = computeVerticalWheelSlot(rowDelta, 3.8);
+            const gentleRotX = clamp(slot3d.rotateX * 0.58, -14, 14);
 
             return (
               <div
-                key={ch.id}
-                className="group relative flex flex-col items-center text-center transition-transform duration-200 hover:-translate-y-1"
+                key={`row_${rowIdx}`}
+                className="grid gap-x-3 sm:gap-x-4 will-change-transform transition-transform duration-100 ease-out"
+                style={{
+                  gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+                  transform: `perspective(1200px) rotateX(${gentleRotX.toFixed(2)}deg) scale(${slot3d.scale.toFixed(4)})`,
+                  opacity: slot3d.opacity,
+                  transformOrigin: 'center center',
+                  transformStyle: 'preserve-3d',
+                }}
               >
-                {/* Favorite quick toggle orb */}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onToggleFavorite(ch.id);
-                  }}
-                  aria-label={isFav ? `Remove ${ch.name} from favorites` : `Favorite ${ch.name}`}
-                  className="crystal-3d-btn absolute -top-0.5 right-1 sm:right-2 z-20 w-7 h-7 rounded-full flex items-center justify-center cursor-pointer"
-                  style={{
-                    background: 'linear-gradient(155deg, rgba(15,23,42,0.72), rgba(2,6,23,0.62))',
-                  }}
-                >
-                  <Heart
-                    className={`w-3.5 h-3.5 ${
-                      isFav ? 'fill-rose-400 text-rose-300' : 'text-white/85'
-                    }`}
-                  />
-                </button>
+                {row.map((ch, colIdx) => {
+                  const isActive = ch.id === activeChannelId;
+                  const colNorm = cols > 1 ? (colIdx / (cols - 1)) * 2 - 1 : 0;
+                  const colRotY = cols >= 4 ? -colNorm * 7 : 0;
 
-                {/* Main 3D HD Refractive Crystal Sphere Channel Orb */}
-                <button
-                  type="button"
-                  onClick={() => onSelectAndPlay(ch)}
-                  aria-label={`Play ${ch.name}`}
-                  className="flex flex-col items-center cursor-pointer focus-visible:outline-none w-full"
-                >
-                  <div
-                    style={{
-                      width: orbPx,
-                      height: orbPx,
-                      boxShadow: isActive
-                        ? `0 20px 42px -12px rgba(0,0,0,0.58), 0 0 18px ${ch.accent}dd, inset 0 2px 3.5px rgba(255,255,255,0.96)`
-                        : `0 14px 28px -10px rgba(0,0,0,0.46), 0 0 12px -2px ${ch.accent}99, inset 0 1.8px 2.5px rgba(255,255,255,0.88)`,
-                    }}
-                    className={`relative rounded-full flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-[1.06] group-active:scale-95 ${
-                      isActive ? 'crystal-sphere-orb-active' : 'crystal-sphere-orb'
-                    }`}
-                  >
-                    {/* Per-Channel Conic Metallic Jewel Ring */}
-                    <span
-                      aria-hidden="true"
-                      className={isActive ? 'neon-crystal-ring neon-ring-breathe' : 'neon-crystal-ring-side'}
-                      style={{
-                        background: isActive
-                          ? `conic-gradient(from 205deg, #ffffff 0deg, ${ch.accent} 70deg, #fef08a 155deg, ${ch.accent} 245deg, #ffffff 360deg)`
-                          : `conic-gradient(from 165deg, rgba(255,255,255,0.92) 0deg, ${ch.accent}dd 115deg, rgba(255,255,255,0.45) 215deg, ${ch.accent}cc 300deg, rgba(255,255,255,0.92) 360deg)`,
-                        filter: `drop-shadow(0 0 ${isActive ? 7 : 4}px ${ch.accent}cc)`,
-                      }}
-                    />
-
-                    {/* 4-Point Diamond Glint Pin on active/hovered crystal orb */}
-                    {isActive && (
-                      <svg
-                        aria-hidden="true"
-                        viewBox="0 0 24 24"
-                        className="diamond-glint-pin pointer-events-none absolute top-[6%] left-[10%] w-4 h-4 z-20"
-                        style={{ filter: `drop-shadow(0 0 6px #fff) drop-shadow(0 0 8px ${ch.accent})` }}
+                  return (
+                    <div
+                      key={ch.id}
+                      style={
+                        colRotY !== 0
+                          ? {
+                              transform: `rotateY(${colRotY.toFixed(1)}deg)`,
+                              transformStyle: 'preserve-3d',
+                            }
+                          : undefined
+                      }
+                      className="group relative flex flex-col items-center text-center transition-transform duration-200 hover:-translate-y-1.5"
+                    >
+                      {/* Main 3D HD Refractive Crystal Sphere + Brushed Gold Channel Orb */}
+                      <button
+                        type="button"
+                        onClick={() => onSelectAndPlay(ch)}
+                        aria-label={`Play ${ch.name}`}
+                        className="flex flex-col items-center cursor-pointer focus-visible:outline-none w-full"
                       >
-                        <path
-                          d="M12 0 Q13.4 10.6 24 12 Q13.4 13.4 12 24 Q10.6 13.4 0 12 Q10.6 10.6 12 0 Z"
-                          fill="#FFFFFF"
-                        />
-                      </svg>
-                    )}
+                        <div
+                          style={{
+                            width: orbPx,
+                            height: orbPx,
+                            boxShadow: isActive
+                              ? `0 22px 44px -10px rgba(0,0,0,0.64), 0 0 22px ${ch.accent}ee, inset 0 2px 3.5px rgba(255,255,255,0.96)`
+                              : `0 16px 32px -10px rgba(0,0,0,0.52), 0 0 14px -2px ${ch.accent}aa, inset 0 1.8px 2.5px rgba(255,255,255,0.88)`,
+                          }}
+                          className={`relative rounded-full flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-[1.07] group-active:scale-95 ${
+                            isActive ? 'crystal-sphere-orb-active' : 'crystal-sphere-orb'
+                          }`}
+                        >
+                          {/* Per-Channel Conic Metallic Jewel Ring */}
+                          <span
+                            aria-hidden="true"
+                            className={isActive ? 'neon-crystal-ring neon-ring-breathe' : 'neon-crystal-ring-side'}
+                            style={{
+                              background: isActive
+                                ? `conic-gradient(from 205deg, #ffffff 0deg, ${ch.accent} 70deg, #fef08a 155deg, ${ch.accent} 245deg, #ffffff 360deg)`
+                                : `conic-gradient(from 165deg, rgba(255,255,255,0.92) 0deg, ${ch.accent}dd 115deg, rgba(255,255,255,0.45) 215deg, ${ch.accent}cc 300deg, rgba(255,255,255,0.92) 360deg)`,
+                              filter: `drop-shadow(0 0 ${isActive ? 7 : 4}px ${ch.accent}cc)`,
+                            }}
+                          />
 
-                    {/* Top Glass Specular Arc */}
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 rounded-full overflow-hidden"
-                    >
-                      <div
-                        className="absolute rounded-full"
-                        style={{
-                          top: '1.5%',
-                          left: '22%',
-                          width: '56%',
-                          height: '9%',
-                          background:
-                            'radial-gradient(ellipse 50% 50% at 50% 10%, rgba(255,255,255,0.92) 0%, rgba(255,255,255,0) 100%)',
-                        }}
-                      />
-                    </div>
+                          {/* 4-Point Diamond Glint Pin on active orb */}
+                          {isActive && (
+                            <svg
+                              aria-hidden="true"
+                              viewBox="0 0 24 24"
+                              className="diamond-glint-pin pointer-events-none absolute top-[6%] left-[10%] w-4 h-4 z-20"
+                              style={{ filter: `drop-shadow(0 0 6px #fff) drop-shadow(0 0 8px ${ch.accent})` }}
+                            >
+                              <path
+                                d="M12 0 Q13.4 10.6 24 12 Q13.4 13.4 12 24 Q10.6 13.4 0 12 Q10.6 10.6 12 0 Z"
+                                fill="#FFFFFF"
+                              />
+                            </svg>
+                          )}
 
-                    <div className="relative z-10 flex items-center justify-center">
-                      <ChannelOrbArt ch={ch} size={innerPx} />
-                    </div>
+                          {/* Top Glass Specular Arc */}
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-0 rounded-full overflow-hidden"
+                          >
+                            <div
+                              className="absolute rounded-full"
+                              style={{
+                                top: '1.5%',
+                                left: '22%',
+                                width: '56%',
+                                height: '9%',
+                                background:
+                                  'radial-gradient(ellipse 50% 50% at 50% 10%, rgba(255,255,255,0.92) 0%, rgba(255,255,255,0) 100%)',
+                              }}
+                            />
+                          </div>
 
-                    {/* Hover Play Indicator */}
-                    <span className="pointer-events-none absolute bottom-1 right-1 z-20 w-6 h-6 rounded-full bg-gradient-to-br from-amber-300 to-orange-600 border border-white/90 flex items-center justify-center shadow-lg opacity-0 group-hover:opacity-100 transition-opacity">
-                      <Play className="w-3 h-3 fill-white text-white ml-0.5" />
-                    </span>
-                  </div>
+                          <div className="relative z-10 flex items-center justify-center">
+                            <ChannelOrbArt ch={ch} size={innerPx} />
+                          </div>
 
-                  {/* Crisp Editorial Channel Title + Number (Zero Pill Clutter) */}
-                  <div className="mt-2 w-full px-1">
-                    <div
-                      className="text-[11.5px] sm:text-[12.5px] font-black text-white truncate tracking-wide uppercase"
-                      style={{
-                        fontFamily: 'var(--font-display)',
-                        textShadow: '0 2px 8px rgba(0,0,0,0.88)',
-                      }}
-                    >
-                      {ch.name}
+                          {/* Hover Play Indicator */}
+                          <span className="pointer-events-none absolute bottom-1 right-1 z-20 w-6 h-6 rounded-full bg-gradient-to-br from-amber-300 to-orange-600 border border-white/90 flex items-center justify-center shadow-lg opacity-0 group-hover:opacity-100 transition-opacity">
+                            <Play className="w-3 h-3 fill-white text-white ml-0.5" />
+                          </span>
+                        </div>
+
+                        {/* Crisp Editorial Channel Title + Number */}
+                        <div className="mt-2 w-full px-1">
+                          <div
+                            className="text-[11.5px] sm:text-[12.5px] font-black text-white truncate tracking-wide uppercase"
+                            style={{
+                              fontFamily: 'var(--font-display)',
+                              textShadow: '0 2px 8px rgba(0,0,0,0.88)',
+                            }}
+                          >
+                            {ch.name}
+                          </div>
+                          <div className="mt-0.5 text-[9.5px] font-bold text-amber-100/85 truncate tabular-nums">
+                            #{String(ch.number).padStart(2, '0')} ·{' '}
+                            {ch.mediaKind === 'movie'
+                              ? 'VOD'
+                              : ch.mediaKind === 'series'
+                              ? 'SERIES'
+                              : ch.hd
+                              ? '4K/HD'
+                              : 'LIVE'}{' '}
+                            · {ch.category}
+                          </div>
+                        </div>
+                      </button>
                     </div>
-                    <div className="mt-0.5 text-[9.5px] font-bold text-amber-100/85 truncate tabular-nums">
-                      #{String(ch.number).padStart(2, '0')} · {ch.hd ? '4K/HD' : 'LIVE'} · {ch.category}
-                    </div>
-                  </div>
-                </button>
+                  );
+                })}
               </div>
             );
           })}
         </div>
+
+        {visibleLimit < n && (
+          <div className="mt-6 flex flex-col items-center justify-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setVisibleLimit((prev) => Math.min(n, prev + PAGE_CHUNK))}
+              aria-label={`Load more channels (${visibleLimit} of ${n})`}
+              className="vision-3d-orb-active w-11 h-11 rounded-full flex items-center justify-center text-amber-100 cursor-pointer transition-transform hover:scale-105 active:scale-95"
+            >
+              <ChevronDown className="w-5 h-5" />
+            </button>
+            <span className="text-[10px] font-black uppercase tracking-wider text-amber-100/90 tabular-nums">
+              More ({visibleLimit}/{n})
+            </span>
+          </div>
+        )}
       </div>
     );
   }
 
-  // ==================== 2. HORIZONTAL 3D HD COVERFLOW CHANNEL WHEEL (HOME PHYSICS) ====================
+  // ==================== 2. HORIZONTAL 3D HD COVERFLOW CHANNEL WHEEL (O(13) WINDOWED 60FPS) ====================
   const orbSize = compactOverlay
-    ? Math.round(clamp(Math.min(stage.h * 0.64, stage.w * 0.24), 74, 108))
+    ? Math.round(clamp(Math.min(stage.h * 0.68, stage.w * 0.22), 46, 62))
     : Math.round(clamp(Math.min(stage.h * 0.66, stage.w * 0.28), 88, 134));
-  const labelH = compactOverlay ? 24 : 30;
-  const itemW = orbSize + 18;
+  const labelH = compactOverlay ? 16 : 30;
+  const itemW = compactOverlay ? orbSize + 10 : orbSize + 18;
   const itemH = orbSize + labelH;
-  const iconSize = Math.round(orbSize * 0.80);
-  const perCardPx = Math.max(58, orbSize * 0.62);
+  const iconSize = Math.round(orbSize * 0.84);
+  const perCardPx = compactOverlay ? Math.max(40, orbSize * 0.72) : Math.max(58, orbSize * 0.62);
   const localPerspectivePx = Math.round(orbSize * 1.65);
 
   const handlePointerDown = (e: React.PointerEvent) => {
@@ -593,6 +726,23 @@ export const IptvChannelWheel3D: React.FC<IptvChannelWheel3DProps> = ({
   const activeRoundedIdx = wrapIndex(Math.round(renderPos), n);
   const centerChannel = channels[activeRoundedIdx] || channels[0];
 
+  // Windowed visible indices for O(13) rendering even with 1,200+ Xtream channels (and clean 5-orb fan inside compact corner dock)
+  const visibleIndices: number[] = [];
+  const maxHalfSpan = compactOverlay ? 2 : 6;
+  if (!compactOverlay && n <= 15) {
+    for (let i = 0; i < n; i++) visibleIndices.push(i);
+  } else {
+    const seen = new Set<number>();
+    const base = Math.round(renderPos);
+    for (let offset = -maxHalfSpan; offset <= maxHalfSpan; offset++) {
+      const idx = wrapIndex(base + offset, n);
+      if (!seen.has(idx)) {
+        seen.add(idx);
+        visibleIndices.push(idx);
+      }
+    }
+  }
+
   return (
     <div
       ref={stageRef}
@@ -617,7 +767,8 @@ export const IptvChannelWheel3D: React.FC<IptvChannelWheel3DProps> = ({
       />
 
       <div className="relative w-full h-full">
-        {channels.map((ch, i) => {
+        {visibleIndices.map((i) => {
+          const ch = channels[i];
           const slot = computeHorizontalWheelSlot(i, renderPos, {
             orbSize,
             stageWidth: stage.w,
@@ -649,7 +800,7 @@ export const IptvChannelWheel3D: React.FC<IptvChannelWheel3DProps> = ({
                 width: itemW,
                 height: itemH,
                 marginLeft: -itemW / 2,
-                marginTop: -itemH / 2 + 2,
+                marginTop: -itemH / 2 + (compactOverlay ? 0 : 2),
                 zIndex: slot.zIndex,
                 opacity: slot.opacity,
                 transform:
@@ -711,8 +862,14 @@ export const IptvChannelWheel3D: React.FC<IptvChannelWheel3DProps> = ({
               </div>
 
               <div
-                className={`mt-1 w-full truncate text-center leading-tight uppercase ${
-                  isCenter ? 'text-[11px] font-black text-amber-100' : 'text-[9.5px] font-bold text-white/90'
+                className={`${compactOverlay ? 'mt-0.5' : 'mt-1'} w-full truncate text-center leading-tight uppercase ${
+                  compactOverlay
+                    ? isCenter
+                      ? 'text-[9px] font-black text-amber-100'
+                      : 'text-[8px] font-bold text-white/85'
+                    : isCenter
+                    ? 'text-[11px] font-black text-amber-100'
+                    : 'text-[9.5px] font-bold text-white/90'
                 }`}
                 style={{
                   fontFamily: 'var(--font-display)',

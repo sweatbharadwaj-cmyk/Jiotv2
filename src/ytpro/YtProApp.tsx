@@ -2237,14 +2237,15 @@ export default function YtProApp({ onBackHome }: YtProAppProps) {
               </span>
             )}
 
-            {/* Visible Real Google Sign-In / Signed-In Account Crystal Button */}
+            {/* Visible Real Google Sign-In / Signed-In Account Round Crystal Orb */}
             {activeView !== 'radio' &&
               (account ? (
                 <button
                   type="button"
                   data-testid="yttv-google-signin-btn"
                   onClick={() => openHub('account')}
-                  className="h-9 pl-1.5 pr-3 rounded-full crystal-orb-active text-[#0F172A] flex items-center gap-2 text-xs font-extrabold cursor-pointer shrink-0 active:scale-95"
+                  aria-label={`Account: ${account.name}`}
+                  className="w-9 h-9 rounded-full crystal-orb-active text-[#0F172A] flex items-center justify-center cursor-pointer shrink-0 active:scale-95 overflow-hidden"
                   title={`Signed in as ${account.name} (${account.email})`}
                 >
                   {account.photoURL ? (
@@ -2252,14 +2253,13 @@ export default function YtProApp({ onBackHome }: YtProAppProps) {
                       src={account.photoURL}
                       alt={account.name}
                       referrerPolicy="no-referrer"
-                      className="w-6 h-6 rounded-full object-cover border border-white/90"
+                      className="w-7 h-7 rounded-full object-cover border border-white/90"
                     />
                   ) : (
-                    <span className="w-6 h-6 rounded-full bg-amber-600 text-white flex items-center justify-center text-[11px] font-black">
+                    <span className="w-7 h-7 rounded-full bg-amber-600 text-white flex items-center justify-center text-xs font-black">
                       {account.name.slice(0, 1).toUpperCase()}
                     </span>
                   )}
-                  <span className="max-w-[96px] truncate hidden sm:inline">{account.name}</span>
                 </button>
               ) : (
                 <button
@@ -2267,13 +2267,14 @@ export default function YtProApp({ onBackHome }: YtProAppProps) {
                   data-testid="yttv-google-signin-btn"
                   onClick={handleSignInGoogle}
                   disabled={authLoading}
-                  className="h-9 px-3.5 rounded-full crystal-orb text-[#0F172A] flex items-center gap-2 text-xs font-extrabold cursor-pointer shrink-0 active:scale-95 disabled:opacity-60"
+                  aria-label="Sign in with Google"
+                  className="w-9 h-9 rounded-full crystal-orb text-[#0F172A] flex items-center justify-center cursor-pointer shrink-0 active:scale-95 disabled:opacity-60"
                   title="Sign in with your real Google / YouTube account"
                 >
                   {authLoading ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-700" />
+                    <Loader2 className="w-4 h-4 animate-spin text-amber-700" />
                   ) : (
-                    <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                    <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                       <path
                         fill="#4285F4"
                         d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.56-5.17 3.56-8.65z"
@@ -2292,7 +2293,6 @@ export default function YtProApp({ onBackHome }: YtProAppProps) {
                       />
                     </svg>
                   )}
-                  <span>{authLoading ? 'Signing in...' : 'Sign in'}</span>
                 </button>
               ))}
 
@@ -2428,19 +2428,26 @@ export default function YtProApp({ onBackHome }: YtProAppProps) {
               })}
             </div>
 
-            {/* Signed-In Real YouTube Subscribed Channels Bar */}
+            {/* Signed-In Real YouTube Subscribed Channels — 100% Round Avatar Orbs */}
             {account && youtubeSubs.length > 0 && !videoSearchQuery && (
-              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar px-1 pb-0.5">
+              <div className="flex items-start gap-3 overflow-x-auto no-scrollbar px-1 pb-0.5">
                 <button
                   type="button"
                   onClick={() => setSelectedSubChannel(null)}
-                  className={`h-8 px-3 rounded-full text-[11px] font-extrabold shrink-0 cursor-pointer transition-all ${
-                    !selectedSubChannel
-                      ? 'crystal-orb-active text-amber-950'
-                      : 'crystal-orb text-slate-800'
-                  }`}
+                  className="group flex flex-col items-center gap-1 shrink-0 min-w-[52px] cursor-pointer"
                 >
-                  All Subscriptions
+                  <span
+                    className={`w-10 h-10 rounded-full flex items-center justify-center text-[11px] font-black transition-all ${
+                      !selectedSubChannel
+                        ? 'crystal-orb-active text-amber-950 scale-105'
+                        : 'crystal-orb text-slate-800 group-hover:scale-105'
+                    }`}
+                  >
+                    All
+                  </span>
+                  <span className="text-[10px] font-extrabold text-slate-800 whitespace-nowrap">
+                    Subs
+                  </span>
                 </button>
                 {youtubeSubs.map((sub) => {
                   const activeSub = selectedSubChannel?.channelId === sub.channelId;
@@ -2449,25 +2456,33 @@ export default function YtProApp({ onBackHome }: YtProAppProps) {
                       key={sub.id}
                       type="button"
                       onClick={() => setSelectedSubChannel(activeSub ? null : sub)}
-                      className={`h-8 pl-1 pr-3 rounded-full flex items-center gap-1.5 shrink-0 cursor-pointer transition-all ${
-                        activeSub
-                          ? 'crystal-orb-active text-amber-950'
-                          : 'crystal-orb text-[#0F172A]'
-                      }`}
+                      className="group flex flex-col items-center gap-1 shrink-0 min-w-[54px] cursor-pointer"
                     >
-                      {sub.thumbnail ? (
-                        <img
-                          src={sub.thumbnail}
-                          alt={sub.title}
-                          referrerPolicy="no-referrer"
-                          className="w-6 h-6 rounded-full object-cover border border-white/80"
-                        />
-                      ) : (
-                        <span className="w-6 h-6 rounded-full bg-amber-600 text-white text-[10px] font-black flex items-center justify-center">
-                          {sub.title.slice(0, 1).toUpperCase()}
-                        </span>
-                      )}
-                      <span className="text-[11px] font-bold max-w-[110px] truncate">
+                      <span
+                        className={`w-10 h-10 rounded-full flex items-center justify-center overflow-hidden p-0.5 transition-all ${
+                          activeSub
+                            ? 'crystal-orb-active scale-105 ring-2 ring-amber-400'
+                            : 'crystal-orb group-hover:scale-105'
+                        }`}
+                      >
+                        {sub.thumbnail ? (
+                          <img
+                            src={sub.thumbnail}
+                            alt={sub.title}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full rounded-full object-cover"
+                          />
+                        ) : (
+                          <span className="w-full h-full rounded-full bg-amber-600 text-white text-xs font-black flex items-center justify-center">
+                            {sub.title.slice(0, 1).toUpperCase()}
+                          </span>
+                        )}
+                      </span>
+                      <span
+                        className={`text-[10px] font-bold max-w-[60px] truncate ${
+                          activeSub ? 'text-amber-950' : 'text-slate-800'
+                        }`}
+                      >
                         {sub.title}
                       </span>
                     </button>

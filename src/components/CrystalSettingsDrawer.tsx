@@ -42,6 +42,14 @@ import {
 import { WidgetPrefs } from './TopWidgetsBar';
 import { GoogleAccountProfile } from '../services/googleYouTubeAuth';
 import { GoogleSignInButton } from './GoogleSignInButton';
+import {
+  CRYSTAL_THEME_FAMILIES,
+  CRYSTAL_THEMES_500,
+  CrystalTheme500,
+  CrystalThemeFamily,
+  DEFAULT_CRYSTAL_THEME_500,
+  filterCrystalThemes500,
+} from '../utils/themeCatalog';
 
 export interface ExtendedSettings {
   sponsorBlock: boolean;
@@ -83,6 +91,8 @@ interface CrystalSettingsDrawerProps {
   onSwitchMode: (mode: AppMode) => void;
   theme: GlassThemeSpec;
   onSelectTheme: (t: GlassThemeSpec) => void;
+  activeCrystalTheme?: CrystalTheme500;
+  onSelectAppTheme?: (themeId: string) => void;
   pillAccentIdx: number;
   onSelectPillAccent: (idx: number) => void;
   widgetPrefs: WidgetPrefs;
@@ -133,6 +143,8 @@ export const CrystalSettingsDrawer: React.FC<CrystalSettingsDrawerProps> = ({
   onSwitchMode,
   theme,
   onSelectTheme,
+  activeCrystalTheme = DEFAULT_CRYSTAL_THEME_500,
+  onSelectAppTheme,
   pillAccentIdx,
   onSelectPillAccent,
   widgetPrefs,
@@ -165,8 +177,13 @@ export const CrystalSettingsDrawer: React.FC<CrystalSettingsDrawerProps> = ({
   const [importingM3u, setImportingM3u] = useState(false);
   const [pinEntry, setPinEntry] = useState('');
   const [pinMode, setPinMode] = useState<'verify' | 'change'>('verify');
+  const [drawerThemeFamily, setDrawerThemeFamily] = useState<CrystalThemeFamily | 'ALL'>('ALL');
+  const [drawerThemeSearch, setDrawerThemeSearch] = useState('');
+  const [drawerThemeLimit, setDrawerThemeLimit] = useState(48);
 
   if (!open) return null;
+
+  const matched500 = filterCrystalThemes500(drawerThemeFamily, drawerThemeSearch);
 
   const handleBoostRam = () => {
     if (boosting) return;
@@ -315,15 +332,20 @@ export const CrystalSettingsDrawer: React.FC<CrystalSettingsDrawerProps> = ({
         paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 8px)',
         paddingLeft: 'calc(env(safe-area-inset-left, 0px) + 8px)',
         paddingRight: 'calc(env(safe-area-inset-right, 0px) + 8px)',
+        background: 'rgba(66, 16, 98, 0.36)',
       }}
-      className="fixed inset-0 z-[95] bg-black/48 backdrop-blur-md flex items-center justify-center overscroll-contain"
+      className="fixed inset-0 z-[95] backdrop-blur-md flex items-center justify-center overscroll-contain"
       onClick={onClose}
     >
       {/* Centered Floating Transparent 8D Crystal Glass Menu Modal (Unblocked Touch & Mouse Scrolling) */}
       <div
         onClick={(e) => e.stopPropagation()}
         onWheel={(e) => e.stopPropagation()}
-        className="menu-glass-shell w-full max-w-[940px] h-[min(700px,calc(100dvh-16px))] rounded-[24px] sm:rounded-[28px] p-2.5 sm:p-4 flex flex-col sm:flex-row gap-2.5 sm:gap-3 overflow-hidden text-white"
+        style={{
+          background: activeCrystalTheme.panelBg,
+          borderColor: activeCrystalTheme.panelBorder,
+        }}
+        className="menu-glass-shell w-full max-w-[940px] h-[min(700px,calc(100dvh-16px))] rounded-[24px] sm:rounded-[28px] p-2.5 sm:p-4 flex flex-col sm:flex-row gap-2.5 sm:gap-3 overflow-hidden text-white border"
       >
         {/* LEFT SIDEBAR (Desktop/Landscape) / TOP COMPACT SCROLLABLE BAR (Portrait Mobile) */}
         <div className="w-full sm:w-[225px] md:w-[250px] lg:w-[270px] shrink-0 flex flex-col gap-2 sm:min-h-0">
@@ -1338,9 +1360,114 @@ export const CrystalSettingsDrawer: React.FC<CrystalSettingsDrawerProps> = ({
                   </p>
                 </div>
 
+                <div className="rounded-[22px] border border-white/55 bg-white/12 p-3 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 px-1">
+                    <div className="text-[11px] font-black uppercase text-white">
+                      500 App-Wide Crystal Themes ({activeCrystalTheme.code} · {activeCrystalTheme.name})
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSelectAppTheme?.(DEFAULT_CRYSTAL_THEME_500.id);
+                        onToast('Restored #001 Crystal Violet Rose');
+                      }}
+                      className="rounded-xl px-2.5 py-1 text-[10px] font-black border border-white/45 bg-white/15 cursor-pointer"
+                    >
+                      Default #001
+                    </button>
+                  </div>
+
+                  <input
+                    type="text"
+                    value={drawerThemeSearch}
+                    onChange={(e) => {
+                      setDrawerThemeSearch(e.target.value);
+                      setDrawerThemeLimit(48);
+                    }}
+                    placeholder={`Search ${CRYSTAL_THEMES_500.length} crystal themes (#001–#500)…`}
+                    className="w-full rounded-xl px-3 py-1.5 text-xs font-semibold text-white placeholder:text-white/75 border border-white/35 bg-white/15 focus:outline-none"
+                  />
+
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1 crystal-scroll">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDrawerThemeFamily('ALL');
+                        setDrawerThemeLimit(48);
+                      }}
+                      className={`px-2 py-1 rounded-xl text-[10px] font-black whitespace-nowrap border cursor-pointer ${
+                        drawerThemeFamily === 'ALL'
+                          ? 'bg-white/30 border-white text-white'
+                          : 'bg-white/10 border-white/25 text-white/85'
+                      }`}
+                    >
+                      All (500)
+                    </button>
+                    {CRYSTAL_THEME_FAMILIES.map((fam) => (
+                      <button
+                        key={fam}
+                        type="button"
+                        onClick={() => {
+                          setDrawerThemeFamily(fam);
+                          setDrawerThemeLimit(48);
+                        }}
+                        className={`px-2 py-1 rounded-xl text-[10px] font-bold whitespace-nowrap border cursor-pointer ${
+                          drawerThemeFamily === fam
+                            ? 'bg-white/30 border-white text-white'
+                            : 'bg-white/10 border-white/25 text-white/85'
+                        }`}
+                      >
+                        {fam}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 max-h-[240px] overflow-y-auto crystal-scroll pr-1">
+                    {matched500.slice(0, drawerThemeLimit).map((th) => {
+                      const active = th.id === activeCrystalTheme.id;
+                      return (
+                        <button
+                          key={th.id}
+                          type="button"
+                          onClick={() => {
+                            onSelectAppTheme?.(th.id);
+                            onToast(`${th.code} · ${th.name}`);
+                          }}
+                          className="flex flex-col items-center gap-1 text-center cursor-pointer"
+                        >
+                          <span
+                            style={{
+                              background: th.swatch,
+                              boxShadow: active
+                                ? `0 0 0 2px #fff, 0 0 14px ${th.accentGlow}`
+                                : '0 4px 10px rgba(58,12,86,0.35)',
+                            }}
+                            className="w-9 h-9 rounded-full border border-white/60 flex items-center justify-center text-[8.5px] font-mono font-black text-white"
+                          >
+                            {active ? <Check className="w-3.5 h-3.5" /> : th.code}
+                          </span>
+                          <span className="text-[8.5px] font-bold text-white/90 line-clamp-1 w-full">
+                            {th.name}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {drawerThemeLimit < matched500.length && (
+                    <button
+                      type="button"
+                      onClick={() => setDrawerThemeLimit((n) => n + 72)}
+                      className="w-full py-1.5 rounded-xl border border-white/40 bg-white/15 text-[11px] font-extrabold text-white cursor-pointer"
+                    >
+                      Load More ({matched500.length - drawerThemeLimit} more themes)
+                    </button>
+                  )}
+                </div>
+
                 <div className="rounded-[22px] border border-white/55 bg-white/10 p-3 space-y-2">
                   <div className="text-[11px] font-black uppercase text-white/90 px-1">
-                    8D Crystal Jewel Themes
+                    Classic Glass Presets
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     {GLASS_THEMES.map((gt) => (
